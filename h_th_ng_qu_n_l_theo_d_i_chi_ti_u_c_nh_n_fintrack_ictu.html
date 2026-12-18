@@ -1,0 +1,3704 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ Thống Quản Lý Theo Dõi Chi Tiêu Cá Nhân | ICTU - Nhóm 3</title>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans hỗ trợ tiếng Việt hoàn hảo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js cho biểu đồ trực quan (UC-09) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Supabase JS v2 qua CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+            },
+            navy: {
+              800: '#1e293b',
+              900: '#0f172a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Tùy chỉnh thanh cuộn và chế độ in báo cáo PDF (UC-10) */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+
+      #printable-report,
+      #printable-report * {
+        visibility: visible !important;
+      }
+
+      #printable-report {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        background: white !important;
+        padding: 20px !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- Vùng hiển thị thông báo Toast tức thì (Thay thế alert()) -->
+  <div id="toast-container"
+    class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- MÀN HÌNH XÁC THỰC: ĐĂNG NHẬP & ĐĂNG KÝ (DangNhapGD / DangKyGD)        -->
+  <!-- ===================================================================== -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-6 sm:p-10 bg-slate-50">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-100 p-7 sm:p-9">
+      <!-- Tiêu đề gọn gàng, sạch sẽ -->
+      <div class="flex items-center justify-between gap-3 mb-6">
+        <div class="flex items-center gap-3">
+          <div
+            class="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center text-white text-xl shadow-md shadow-emerald-600/20">
+            <i class="fa-solid fa-wallet"></i>
+          </div>
+          <div>
+            <h1 class="font-display text-xl font-extrabold text-slate-900 leading-tight">FinTrack ICTU</h1>
+            <p class="text-xs text-slate-500">Quản lý chi tiêu cá nhân</p>
+          </div>
+        </div>
+        <button type="button" onclick="openSupabaseModal()"
+          class="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition"
+          title="Cấu hình Supabase">
+          <span id="auth-sb-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="auth-sb-label">Cục bộ</span>
+        </button>
+      </div>
+
+      <!-- Tab chuyển đổi Đăng nhập / Đăng ký -->
+      <div class="grid grid-cols-2 p-1 bg-slate-100 rounded-xl mb-6">
+        <button id="tab-login" type="button" onclick="switchAuthTab('login')"
+          class="py-2.5 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition">
+          Đăng nhập (UC-02)
+        </button>
+        <button id="tab-register" type="button" onclick="switchAuthTab('register')"
+          class="py-2.5 text-sm font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition">
+          Đăng ký (UC-01)
+        </button>
+      </div>
+
+      <!-- Form Đăng Nhập (DangNhapGD) -->
+      <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <h2 class="font-display text-lg font-bold text-slate-900">Đăng nhập hệ thống</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Lớp giao diện: <code
+              class="bg-slate-100 px-1.5 py-0.5 rounded text-emerald-700 font-mono">DangNhapGD</code> • <code
+              class="text-slate-600">/dang-nhap</code></p>
+        </div>
+
+        <div id="login-error"
+          class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          <span id="login-error-text"></span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Địa chỉ Email</label>
+          <div class="relative">
+            <i class="fa-regular fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+            <input id="login-email" type="email" required placeholder="ví dụ: lan@ictu.edu.vn" value="lan@ictu.edu.vn"
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Mật khẩu</label>
+          <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+            <input id="login-password" type="password" required placeholder="Nhập mật khẩu" value="123456"
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-to-bracket"></i> Đăng nhập hệ thống
+        </button>
+      </form>
+
+      <!-- Form Đăng Ký (DangKyGD) -->
+      <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4 hidden">
+        <div>
+          <h2 class="font-display text-lg font-bold text-slate-900">Tạo tài khoản mới</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Lớp giao diện: <code
+              class="bg-slate-100 px-1.5 py-0.5 rounded text-emerald-700 font-mono">DangKyGD</code> • <code
+              class="text-slate-600">/dang-ky</code></p>
+        </div>
+
+        <div id="register-error"
+          class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          <span id="register-error-text"></span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Họ và tên <span
+              class="text-red-500">*</span></label>
+          <input id="reg-name" type="text" required placeholder="Nguyễn Văn A"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email đăng nhập <span
+              class="text-red-500">*</span></label>
+          <input id="reg-email" type="email" required placeholder="email@domain.com"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Mật khẩu <span
+                class="text-red-500">*</span></label>
+            <input id="reg-password" type="password" required minlength="6" placeholder="Tối thiểu 6 ký tự"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Xác nhận mật khẩu <span
+                class="text-red-500">*</span></label>
+            <input id="reg-confirm" type="password" required minlength="6" placeholder="Nhập lại mật khẩu"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-user-plus"></i> Đăng ký tài khoản
+        </button>
+      </form>
+
+      <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+        <button type="button" onclick="openSupabaseModal()"
+          class="text-emerald-700 hover:text-emerald-800 font-semibold flex items-center gap-1">
+          <i class="fa-solid fa-database"></i> Cấu hình Supabase
+        </button>
+        <button type="button" onclick="resetDemoData()" class="text-slate-500 hover:text-emerald-600 underline">Khôi
+          phục dữ liệu mẫu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ỨNG DỤNG CHÍNH SAU KHI ĐĂNG NHẬP (WebUI_NguoiDung & WebUI_QuanTri)      -->
+  <!-- ===================================================================== -->
+  <div id="main-app" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <!-- Mobile Header -->
+    <header
+      class="lg:hidden bg-slate-900 text-white px-4 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-emerald-500 flex items-center justify-center text-white font-bold shrink-0">
+          <i class="fa-solid fa-wallet text-sm"></i>
+        </div>
+        <span class="font-display font-bold text-base truncate">FinTrack ICTU</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="mobile-alert-btn" onclick="navigate('canh-bao')"
+          class="relative p-2 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 transition"
+          title="Cảnh báo ngân sách">
+          <i class="fa-solid fa-bell"></i>
+          <span id="mobile-alert-badge"
+            class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 text-[10px] font-bold flex items-center justify-center">0</span>
+        </button>
+        <button type="button" onclick="handleLogout()"
+          class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 text-xs font-semibold flex items-center gap-1.5 transition"
+          title="Đăng xuất">
+          <i class="fa-solid fa-arrow-right-from-bracket"></i>
+          <span>Đăng xuất</span>
+        </button>
+        <button type="button" onclick="toggleMobileSidebar()"
+          class="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition" title="Mở menu">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Sidebar Backdrop (Mobile) -->
+    <div id="sidebar-backdrop" onclick="toggleMobileSidebar()"
+      class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
+
+    <!-- Thanh điều hướng bên trái (Sidebar) -->
+    <aside id="app-sidebar"
+      class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-slate-900 text-slate-300 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0">
+      <div class="overflow-y-auto flex-1">
+        <!-- Logo -->
+        <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div
+              class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white text-lg shadow-lg shadow-emerald-500/20">
+              <i class="fa-solid fa-wallet"></i>
+            </div>
+            <div>
+              <div class="font-display font-bold text-white text-base leading-tight">FinTrack ICTU</div>
+              <div class="text-[11px] text-emerald-400 font-medium">Quản lý chi tiêu cá nhân</div>
+            </div>
+          </div>
+          <button onclick="toggleMobileSidebar()" class="lg:hidden text-slate-400 hover:text-white">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+        </div>
+
+        <!-- Thông tin tài khoản đăng nhập -->
+        <div class="p-4 mx-3 mt-4 rounded-2xl bg-slate-800/80 border border-slate-700/60">
+          <div class="flex items-center gap-3">
+            <div id="sidebar-avatar"
+              class="w-10 h-10 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-sm shrink-0">
+              NL</div>
+            <div class="min-w-0">
+              <div id="sidebar-username" class="text-sm font-semibold text-white truncate">Nguyễn Thị Lan</div>
+              <div id="sidebar-role-badge"
+                class="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Người dùng cá nhân
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Menu điều hướng Người Dùng (WebUI_NguoiDung) -->
+        <nav id="user-nav" class="px-3 py-4 space-y-1">
+          <div class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">Nghiệp vụ chi tiêu
+          </div>
+
+          <button data-route="giao-dich" onclick="navigate('giao-dich')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-table-list w-5 text-center"></i>
+            <span>Tổng quan & Giao dịch</span>
+          </button>
+
+          <button data-route="them-thu" onclick="navigate('them-thu')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-circle-plus w-5 text-center text-emerald-400"></i>
+            <span>Thêm khoản thu</span>
+          </button>
+
+          <button data-route="them-chi" onclick="navigate('them-chi')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-circle-minus w-5 text-center text-rose-400"></i>
+            <span>Thêm khoản chi</span>
+          </button>
+
+          <button data-route="ke-hoach" onclick="navigate('ke-hoach')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-bullseye w-5 text-center text-sky-400"></i>
+            <span>Lập kế hoạch tháng</span>
+          </button>
+
+          <button data-route="canh-bao" onclick="navigate('canh-bao')"
+            class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <span class="flex items-center gap-3">
+              <i class="fa-solid fa-bell w-5 text-center text-amber-400"></i>
+              <span>Cảnh báo ngân sách</span>
+            </span>
+            <span id="sidebar-alert-badge"
+              class="hidden px-2 py-0.5 rounded-full bg-red-500 text-white text-xs font-bold">0</span>
+          </button>
+
+          <div class="px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">Phân tích & Hệ
+            thống</div>
+
+          <button data-route="thong-ke" onclick="navigate('thong-ke')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-chart-pie w-5 text-center text-indigo-400"></i>
+            <span>Thống kê & Biểu đồ</span>
+          </button>
+
+          <button data-route="xuat-bao-cao" onclick="navigate('xuat-bao-cao')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-file-export w-5 text-center text-teal-400"></i>
+            <span>Xuất báo cáo chi tiêu</span>
+          </button>
+
+          <button data-route="danh-muc" onclick="navigate('danh-muc')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-sliders w-5 text-center text-slate-400"></i>
+            <span>Danh mục & Ngưỡng CB</span>
+          </button>
+        </nav>
+
+        <!-- Menu điều hướng Quản Trị Viên (WebUI_QuanTri) -->
+        <nav id="admin-nav" class="hidden px-3 py-4 space-y-1">
+          <div class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400/80">Phân hệ Quản trị
+            viên</div>
+          <button data-route="quan-tri" onclick="navigate('quan-tri')"
+            class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+            <i class="fa-solid fa-user-shield w-5 text-center text-amber-400"></i>
+            <span>Quản trị người dùng & DM</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Footer Sidebar: Trạng thái Supabase, Thông tin lớp GD & Đăng xuất -->
+      <div class="p-4 border-t border-slate-800 space-y-2.5">
+        <button type="button" onclick="openSupabaseModal()"
+          class="w-full px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700/80 border border-slate-700/80 text-left transition flex items-center justify-between">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="sidebar-sb-dot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+            <span id="sidebar-sb-status" class="text-xs font-semibold text-slate-200 truncate">Chế độ cục bộ</span>
+          </div>
+          <span class="text-[10px] font-bold text-emerald-400 shrink-0">Cấu hình</span>
+        </button>
+
+        <div class="px-3 py-2 rounded-xl bg-slate-800/60 text-[11px] text-slate-400">
+          <div class="flex justify-between">
+            <span>Lớp giao diện:</span>
+            <span id="active-gd-class" class="font-mono text-emerald-400 font-semibold">QuanLyGiaoDichGD</span>
+          </div>
+          <div class="flex justify-between mt-0.5">
+            <span>Đường dẫn:</span>
+            <span id="active-gd-url" class="font-mono text-slate-300">/giao-dich</span>
+          </div>
+        </div>
+        <button onclick="handleLogout()"
+          class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-red-500/20 text-slate-300 hover:text-red-300 border border-slate-700 hover:border-red-500/30 text-sm font-medium transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-arrow-right-from-bracket"></i> Đăng xuất
+        </button>
+      </div>
+    </aside>
+
+    <!-- Nội dung chính bên phải -->
+    <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <!-- Thanh Header trên cùng (Desktop): Thông tin tài khoản, trạng thái Supabase & nút Đăng xuất (UC-02 E2) -->
+      <div
+        class="hidden lg:flex items-center justify-between gap-4 bg-white rounded-2xl px-5 py-3 border border-slate-200/80 shadow-xs">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="header-role-pill"
+            class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shrink-0">
+            Người dùng
+          </span>
+          <div class="text-xs text-slate-600 truncate">
+            Tài khoản: <b id="header-user-name" class="text-slate-900">Nguyễn Thị Lan</b>
+            <span class="text-slate-400 mx-1">•</span>
+            <span id="header-user-email" class="font-mono text-slate-500">lan@ictu.edu.vn</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <button type="button" onclick="openSupabaseModal()"
+            class="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-emerald-50/70 border border-slate-200 hover:border-emerald-300 text-xs font-semibold text-slate-700 flex items-center gap-2 transition"
+            title="Cấu hình kết nối Supabase">
+            <span id="header-sb-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="header-sb-label">Chế độ cục bộ</span>
+          </button>
+
+          <button type="button" onclick="handleLogout()"
+            class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition flex items-center gap-2 cursor-pointer"
+            title="Đăng xuất khỏi phiên làm việc">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+            <span>Đăng xuất</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 1: TỔNG QUAN & QUẢN LÝ GIAO DỊCH (QuanLyGiaoDichGD - UC-06)   -->
+      <!-- ================================================================= -->
+      <section id="view-giao-dich" class="app-view space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div
+              class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 mb-1">
+              <span>UC-06</span> • <span>QuanLyGiaoDichGD</span>
+            </div>
+            <h1 class="font-display text-2xl font-extrabold text-slate-900">Tổng quan & Lịch sử giao dịch</h1>
+            <p class="text-sm text-slate-500">Theo dõi số dư, tìm kiếm lọc đa điều kiện, chỉnh sửa hoặc xóa giao dịch
+              thu/chi.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button onclick="navigate('them-thu')"
+              class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/20 transition flex items-center gap-2">
+              <i class="fa-solid fa-plus"></i> Thêm khoản thu
+            </button>
+            <button onclick="navigate('them-chi')"
+              class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm shadow-rose-600/20 transition flex items-center gap-2">
+              <i class="fa-solid fa-minus"></i> Thêm khoản chi
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Thẻ KPI Tổng Thu / Tổng Chi / Số Dư Hiện Tại -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Tổng thu nhập</span>
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-arrow-trend-up"></i>
+              </div>
+            </div>
+            <div id="kpi-total-income" class="font-display text-2xl font-extrabold text-emerald-600 mt-3">0 đ</div>
+            <p id="kpi-income-count" class="text-xs text-slate-400 mt-1">0 khoản thu được ghi nhận</p>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Tổng chi tiêu</span>
+              <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-arrow-trend-down"></i>
+              </div>
+            </div>
+            <div id="kpi-total-expense" class="font-display text-2xl font-extrabold text-rose-600 mt-3">0 đ</div>
+            <p id="kpi-expense-count" class="text-xs text-slate-400 mt-1">0 khoản chi được ghi nhận</p>
+          </div>
+
+          <div class="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-5 text-white shadow-md">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Số dư hiện tại</span>
+              <div class="w-10 h-10 rounded-xl bg-white/10 text-emerald-400 flex items-center justify-center text-lg">
+                <i class="fa-solid fa-scale-balanced"></i>
+              </div>
+            </div>
+            <div id="kpi-balance" class="font-display text-2xl font-extrabold text-white mt-3">0 đ</div>
+            <p class="text-xs text-slate-300 mt-1">Tự động cập nhật chính xác 100% (NFR-09)</p>
+          </div>
+        </div>
+
+        <!-- Bộ lọc tìm kiếm đa điều kiện (FR-07) -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-filter text-emerald-600"></i> Bộ lọc tìm kiếm giao dịch
+            </h2>
+            <button onclick="resetTransactionFilters()"
+              class="text-xs font-medium text-slate-500 hover:text-emerald-600">
+              <i class="fa-solid fa-rotate-left mr-1"></i>Đặt lại bộ lọc
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Từ ngày</label>
+              <input id="filter-from" type="date" onchange="renderTransactions()"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Đến ngày</label>
+              <input id="filter-to" type="date" onchange="renderTransactions()"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Loại giao dịch</label>
+              <select id="filter-type" onchange="renderTransactions()"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                <option value="ALL">Tất cả (Thu & Chi)</option>
+                <option value="THU">Chỉ khoản Thu (+)</option>
+                <option value="CHI">Chỉ khoản Chi (-)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Danh mục</label>
+              <select id="filter-category" onchange="renderTransactions()"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                <option value="ALL">Tất cả danh mục</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Số tiền từ (đ)</label>
+              <input id="filter-min-amount" type="number" min="0" step="1000" placeholder="VD: 50000"
+                oninput="renderTransactions()"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Từ khóa ghi chú</label>
+              <input id="filter-keyword" type="text" placeholder="Tìm ghi chú, nguồn..." oninput="renderTransactions()"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Bảng danh sách giao dịch -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <span class="text-sm font-bold text-slate-800">Danh sách giao dịch (<span
+                id="tx-filtered-count">0</span>)</span>
+            <span class="text-xs text-slate-400">Hiển thị mới nhất trước</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-3 px-4">Ngày</th>
+                  <th class="py-3 px-4">Danh mục</th>
+                  <th class="py-3 px-4">Loại</th>
+                  <th class="py-3 px-4">Chi tiết (Nguồn / PT thanh toán)</th>
+                  <th class="py-3 px-4">Ghi chú</th>
+                  <th class="py-3 px-4 text-right">Số tiền</th>
+                  <th class="py-3 px-4 text-center">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="tx-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 2: THÊM KHOẢN THU (ThemKhoanThuGD - UC-04)                   -->
+      <!-- ================================================================= -->
+      <section id="view-them-thu" class="app-view hidden max-w-2xl mx-auto space-y-6">
+        <div>
+          <div
+            class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 mb-1">
+            <span>UC-04</span> • <span>ThemKhoanThuGD</span>
+          </div>
+          <h1 class="font-display text-2xl font-extrabold text-slate-900">Ghi nhận khoản thu (Tiền vào)</h1>
+          <p class="text-sm text-slate-500">Thêm nhanh khoản thu nhập mới; hệ thống tự động cộng vào tổng thu và cập
+            nhật số dư.</p>
+        </div>
+
+        <form onsubmit="handleAddIncome(event)"
+          class="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-sm space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Số tiền thu (VNĐ) <span
+                  class="text-red-500">*</span></label>
+              <input id="inc-amount" type="number" min="1" step="1" required placeholder="Ví dụ: 4000000"
+                class="w-full px-4 py-3 rounded-xl border border-slate-200 text-base font-bold text-emerald-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+              <p id="inc-amount-preview" class="text-xs text-emerald-600 font-medium mt-1">0 đ</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Ngày nhận tiền <span
+                  class="text-red-500">*</span></label>
+              <input id="inc-date" type="date" required
+                class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-bold text-slate-700">Danh mục thu <span
+                  class="text-red-500">*</span></label>
+              <button type="button" onclick="openQuickCategoryModal('THU')"
+                class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1">
+                <i class="fa-solid fa-plus-circle"></i> Tạo nhanh danh mục thu
+              </button>
+            </div>
+            <select id="inc-category" required
+              class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"></select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Nguồn thu (GIAO_DICH_THU.nguonThu) <span
+                class="text-red-500">*</span></label>
+            <input id="inc-source" type="text" required
+              placeholder="VD: Gia đình gửi sinh hoạt phí, Lương part-time, Học bổng..."
+              class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Ghi chú bổ sung</label>
+            <textarea id="inc-note" rows="2" placeholder="Diễn giải chi tiết khoản thu (không bắt buộc)..."
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"></textarea>
+          </div>
+
+          <div class="pt-2 flex items-center justify-end gap-3">
+            <button type="button" onclick="navigate('giao-dich')"
+              class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold">Hủy
+              bỏ</button>
+            <button type="submit"
+              class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-lg shadow-emerald-600/20 flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu khoản thu
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 3: THÊM KHOẢN CHI (ThemKhoanChiGD - UC-05 + UC-08)           -->
+      <!-- ================================================================= -->
+      <section id="view-them-chi" class="app-view hidden max-w-2xl mx-auto space-y-6">
+        <div>
+          <div
+            class="inline-flex items-center gap-2 text-xs font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 mb-1">
+            <span>UC-05</span> • <span>ThemKhoanChiGD</span> • <span>Tự động kiểm tra UC-08</span>
+          </div>
+          <h1 class="font-display text-2xl font-extrabold text-slate-900">Ghi nhận khoản chi (Tiền ra)</h1>
+          <p class="text-sm text-slate-500">Ghi nhanh khoản chi tiêu; hệ thống tự động trừ số dư và kiểm tra ngưỡng cảnh
+            báo ngân sách.</p>
+        </div>
+
+        <form onsubmit="handleAddExpense(event)"
+          class="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/80 shadow-sm space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Số tiền chi (VNĐ) <span
+                  class="text-red-500">*</span></label>
+              <input id="exp-amount" type="number" min="1" step="1" required placeholder="Ví dụ: 45000"
+                class="w-full px-4 py-3 rounded-xl border border-slate-200 text-base font-bold text-rose-600 focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+              <p id="exp-amount-preview" class="text-xs text-rose-600 font-medium mt-1">0 đ</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Ngày phát sinh chi <span
+                  class="text-red-500">*</span></label>
+              <input id="exp-date" type="date" required onchange="updateExpenseLimitHint()"
+                class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-bold text-slate-700">Danh mục chi <span
+                  class="text-red-500">*</span></label>
+              <button type="button" onclick="openQuickCategoryModal('CHI')"
+                class="text-xs font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1">
+                <i class="fa-solid fa-plus-circle"></i> Tạo nhanh danh mục chi
+              </button>
+            </div>
+            <select id="exp-category" onchange="updateExpenseLimitHint()" required
+              class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-rose-500 focus:outline-none"></select>
+            <!-- Gợi ý hạn mức còn lại của danh mục đang chọn -->
+            <div id="exp-limit-hint"
+              class="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 hidden"></div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Phương thức thanh toán (GIAO_DICH_CHI) <span
+                class="text-red-500">*</span></label>
+            <div class="grid grid-cols-3 gap-2.5">
+              <label class="cursor-pointer">
+                <input type="radio" name="exp-method" value="Tiền mặt" checked class="peer sr-only" />
+                <div
+                  class="p-3 rounded-xl border border-slate-200 text-center text-xs font-semibold peer-checked:border-rose-500 peer-checked:bg-rose-50 peer-checked:text-rose-700 transition">
+                  <i class="fa-solid fa-money-bill-wave block text-base mb-1"></i> Tiền mặt
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="exp-method" value="Chuyển khoản" class="peer sr-only" />
+                <div
+                  class="p-3 rounded-xl border border-slate-200 text-center text-xs font-semibold peer-checked:border-rose-500 peer-checked:bg-rose-50 peer-checked:text-rose-700 transition">
+                  <i class="fa-solid fa-building-columns block text-base mb-1"></i> Chuyển khoản
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="exp-method" value="Ví điện tử" class="peer sr-only" />
+                <div
+                  class="p-3 rounded-xl border border-slate-200 text-center text-xs font-semibold peer-checked:border-rose-500 peer-checked:bg-rose-50 peer-checked:text-rose-700 transition">
+                  <i class="fa-solid fa-mobile-screen-button block text-base mb-1"></i> Ví điện tử
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Ghi chú khoản chi</label>
+            <textarea id="exp-note" rows="2" placeholder="VD: Ăn trưa cơm văn phòng, Đổ xăng xe máy, Mua giáo trình..."
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none"></textarea>
+          </div>
+
+          <div class="pt-2 flex items-center justify-end gap-3">
+            <button type="button" onclick="navigate('giao-dich')"
+              class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold">Hủy
+              bỏ</button>
+            <button type="submit"
+              class="px-6 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-lg shadow-rose-600/20 flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu khoản chi
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 4: LẬP KẾ HOẠCH CHI TIÊU THÁNG (KeHoachChiTieuGD - UC-07)    -->
+      <!-- ================================================================= -->
+      <section id="view-ke-hoach" class="app-view hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div
+              class="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200 mb-1">
+              <span>UC-07</span> • <span>KeHoachChiTieuGD</span>
+            </div>
+            <h1 class="font-display text-2xl font-extrabold text-slate-900">Lập kế hoạch chi tiêu & Đặt hạn mức</h1>
+            <p class="text-sm text-slate-500">Phân bổ hạn mức chi tiêu tối đa cho từng danh mục chi trong tháng và theo
+              dõi tiến độ thực tế.</p>
+          </div>
+          <button type="button" onclick="copyPreviousMonthPlan()"
+            class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition flex items-center gap-2 self-start">
+            <i class="fa-solid fa-copy"></i> Sao chép kế hoạch tháng trước
+          </button>
+        </div>
+
+        <!-- Thanh chọn Tháng/Năm & Thu nhập dự kiến -->
+        <div
+          class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Tháng kế hoạch</label>
+            <select id="plan-month" onchange="loadBudgetPlanView()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Năm</label>
+            <select id="plan-year" onchange="loadBudgetPlanView()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Thu nhập dự kiến tháng (VNĐ)</label>
+            <input id="plan-expected-income" type="number" min="0" step="10000" oninput="recalcBudgetPlanTotals()"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-emerald-700 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">Tổng hạn mức phân bổ</div>
+            <div id="plan-total-limit" class="font-display text-lg font-extrabold text-slate-900">0 đ</div>
+          </div>
+        </div>
+
+        <!-- Cảnh báo nếu Tổng hạn mức > Thu nhập dự kiến (E2 - UC-07) -->
+        <div id="plan-over-income-warning"
+          class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-sm flex items-start gap-3">
+          <i class="fa-solid fa-triangle-exclamation text-amber-600 text-lg mt-0.5"></i>
+          <div>
+            <div class="font-bold">Cảnh báo: Tổng hạn mức đang vượt quá Thu nhập dự kiến!</div>
+            <p id="plan-over-income-detail" class="text-xs text-amber-800 mt-0.5"></p>
+          </div>
+        </div>
+
+        <!-- Bảng phân bổ hạn mức từng danh mục chi -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div
+            class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-800">Phân bổ hạn mức & Tiến độ chi tiêu thực tế theo danh mục</h2>
+            <span class="text-xs text-slate-500">Ngưỡng cảnh báo hiện tại: <b id="plan-threshold-label"
+                class="text-amber-600">80%</b></span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-3 px-4">Danh mục chi</th>
+                  <th class="py-3 px-4 w-48">Hạn mức tối đa (VNĐ)</th>
+                  <th class="py-3 px-4 text-right">Đã chi trong tháng</th>
+                  <th class="py-3 px-4 text-right">Còn lại</th>
+                  <th class="py-3 px-4 w-56">Tỷ lệ sử dụng</th>
+                </tr>
+              </thead>
+              <tbody id="plan-categories-body" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+
+          <div class="px-5 py-4 bg-slate-50 border-t border-slate-200/80 flex items-center justify-end gap-3">
+            <button type="button" onclick="saveBudgetPlan()"
+              class="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-lg shadow-sky-600/20 flex items-center gap-2">
+              <i class="fa-solid fa-check"></i> Lưu kế hoạch chi tiêu
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 5: CẢNH BÁO VƯỢT NGÂN SÁCH (CanhBaoGD - UC-08)               -->
+      <!-- ================================================================= -->
+      <section id="view-canh-bao" class="app-view hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div
+              class="inline-flex items-center gap-2 text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 mb-1">
+              <span>UC-08</span> • <span>CanhBaoGD</span>
+            </div>
+            <h1 class="font-display text-2xl font-extrabold text-slate-900">Trung tâm cảnh báo ngân sách</h1>
+            <p class="text-sm text-slate-500">Tự động phát hiện khi chi tiêu danh mục chạm ngưỡng an toàn hoặc vượt 100%
+              hạn mức.</p>
+          </div>
+          <button onclick="markAllAlertsRead()"
+            class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold transition flex items-center gap-2 self-start">
+            <i class="fa-solid fa-check-double text-emerald-600"></i> Đánh dấu tất cả đã xem
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Danh sách cảnh báo (2 cột) -->
+          <div class="lg:col-span-2 space-y-3" id="alerts-list-container"></div>
+
+          <!-- Khung xem trước mẫu Email cảnh báo gửi tự động (Dịch vụ Email - E1) -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 h-fit space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-envelope-open-text text-amber-500"></i> Mẫu Email cảnh báo (SMTP)
+              </h3>
+              <span id="email-service-status"
+                class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Đang
+                bật</span>
+            </div>
+            <div id="email-preview-box"
+              class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2.5 text-slate-700">
+              <p class="text-slate-400 italic">Chọn một cảnh báo bên trái để xem nội dung thư điện tử hệ thống đã gửi
+                qua Dịch vụ Email.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 6: THỐNG KÊ & BIỂU ĐỒ TRỰC QUAN (ThongKeGD - UC-09)          -->
+      <!-- ================================================================= -->
+      <section id="view-thong-ke" class="app-view hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div
+              class="inline-flex items-center gap-2 text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200 mb-1">
+              <span>UC-09</span> • <span>ThongKeGD</span>
+            </div>
+            <h1 class="font-display text-2xl font-extrabold text-slate-900">Thống kê thu, chi & Biểu đồ phân tích</h1>
+            <p class="text-sm text-slate-500">Phân tích cơ cấu chi tiêu theo danh mục và xu hướng dòng tiền theo thời
+              gian.</p>
+          </div>
+        </div>
+
+        <!-- Bộ lọc kỳ thống kê -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-wrap items-end gap-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Kỳ phân tích nhanh</label>
+            <select id="stats-period" onchange="handleStatsPeriodChange()"
+              class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              <option value="THIS_MONTH" selected>Tháng này</option>
+              <option value="THIS_WEEK">Tuần này</option>
+              <option value="THIS_QUARTER">Quý này</option>
+              <option value="THIS_YEAR">Năm nay</option>
+              <option value="ALL_TIME">Toàn bộ thời gian</option>
+              <option value="CUSTOM">Tùy chọn từ ngày - đến ngày</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Từ ngày</label>
+            <input id="stats-from" type="date" onchange="renderStatisticsView()"
+              class="px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Đến ngày</label>
+            <input id="stats-to" type="date" onchange="renderStatisticsView()"
+              class="px-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- 3 Thẻ số liệu tổng hợp kỳ -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Tổng thu trong kỳ</div>
+            <div id="stats-income" class="font-display text-xl font-extrabold text-emerald-600 mt-1">0 đ</div>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Tổng chi trong kỳ</div>
+            <div id="stats-expense" class="font-display text-xl font-extrabold text-rose-600 mt-1">0 đ</div>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Chênh lệch Thu - Chi</div>
+            <div id="stats-diff" class="font-display text-xl font-extrabold text-slate-900 mt-1">0 đ</div>
+          </div>
+        </div>
+
+        <!-- 2 Biểu đồ trực quan: Donut (Cơ cấu chi) & Bar (Xu hướng Thu - Chi) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">Cơ cấu chi tiêu theo danh mục</h3>
+                <p class="text-xs text-slate-400">Nhấn vào lát cắt biểu đồ hoặc dòng bên dưới để xem chi tiết</p>
+              </div>
+              <i class="fa-solid fa-chart-pie text-indigo-500"></i>
+            </div>
+            <div class="h-64 relative flex items-center justify-center">
+              <canvas id="expense-donut-chart"></canvas>
+              <div id="donut-empty-msg" class="hidden text-xs text-slate-400 text-center">Chưa có dữ liệu chi tiêu trong
+                kỳ này</div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">So sánh Thu - Chi theo thời gian</h3>
+                <p class="text-xs text-slate-400">Biểu đồ cột đối chiếu dòng tiền vào và dòng tiền ra</p>
+              </div>
+              <i class="fa-solid fa-chart-column text-emerald-500"></i>
+            </div>
+            <div class="h-64 relative flex items-center justify-center">
+              <canvas id="trend-bar-chart"></canvas>
+              <div id="bar-empty-msg" class="hidden text-xs text-slate-400 text-center">Chưa có dữ liệu giao dịch trong
+                kỳ này</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bảng tỷ lệ % theo danh mục + Drilldown chi tiết giao dịch -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 font-bold text-sm text-slate-800">
+              Tỷ trọng chi tiêu theo từng danh mục
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 text-[11px] font-bold uppercase text-slate-500 border-b border-slate-200/80">
+                    <th class="py-2.5 px-4">Danh mục</th>
+                    <th class="py-2.5 px-4 text-right">Số tiền chi</th>
+                    <th class="py-2.5 px-4 text-right">Tỷ lệ</th>
+                  </tr>
+                </thead>
+                <tbody id="stats-category-table" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <span class="font-bold text-sm text-slate-800">Chi tiết giao dịch: <span id="drilldown-cat-name"
+                  class="text-indigo-600">Tất cả danh mục</span></span>
+            </div>
+            <div id="drilldown-tx-list" class="p-4 space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 7: XUẤT BÁO CÁO CHI TIÊU (XuatBaoCaoGD - UC-10)              -->
+      <!-- ================================================================= -->
+      <section id="view-xuat-bao-cao" class="app-view hidden space-y-6">
+        <div>
+          <div
+            class="inline-flex items-center gap-2 text-xs font-semibold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200 mb-1">
+            <span>UC-10</span> • <span>XuatBaoCaoGD</span>
+          </div>
+          <h1 class="font-display text-2xl font-extrabold text-slate-900">Kết xuất báo cáo chi tiêu</h1>
+          <p class="text-sm text-slate-500">Tổng hợp số liệu thu, chi theo kỳ và tải tệp báo cáo chuẩn mực định dạng PDF
+            hoặc Excel (CSV).</p>
+        </div>
+
+        <!-- Thanh cấu hình xuất báo cáo -->
+        <div
+          class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Kỳ báo cáo</label>
+            <select id="rep-period" onchange="handleReportPeriodChange()"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none">
+              <option value="THIS_MONTH" selected>Tháng này</option>
+              <option value="THIS_WEEK">Tuần này</option>
+              <option value="THIS_QUARTER">Quý này</option>
+              <option value="THIS_YEAR">Năm nay</option>
+              <option value="CUSTOM">Tùy chọn ngày</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Từ ngày</label>
+            <input id="rep-from" type="date" onchange="renderReportPreview()"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Đến ngày</label>
+            <input id="rep-to" type="date" onchange="renderReportPreview()"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Định dạng tệp</label>
+            <select id="rep-format"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none">
+              <option value="PDF">Tệp báo cáo PDF (.pdf / In)</option>
+              <option value="EXCEL">Bảng tính Excel (.csv)</option>
+            </select>
+          </div>
+          <div>
+            <button type="button" onclick="exportReportFile()"
+              class="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-lg shadow-teal-600/20 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-download"></i> Xuất & Tải báo cáo
+            </button>
+          </div>
+        </div>
+
+        <!-- Khung xem trước bản in báo cáo (Printable Area) -->
+        <div id="printable-report" class="bg-white rounded-2xl p-6 sm:p-10 border border-slate-200 shadow-sm space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between border-b-2 border-slate-800 pb-4 gap-4">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-widest text-emerald-700">Hệ Thống Quản Lý Theo Dõi Chi
+                Tiêu Cá Nhân</div>
+              <h2 class="font-display text-xl font-extrabold text-slate-900 mt-1">BÁO CÁO TỔNG HỢP THU - CHI CÁ NHÂN
+              </h2>
+              <p id="rep-subtitle-range" class="text-xs text-slate-500 mt-1">Kỳ báo cáo: 01/12/2026 - 31/12/2026</p>
+            </div>
+            <div class="text-xs text-slate-600 sm:text-right space-y-0.5">
+              <div>Người lập: <b id="rep-user-name">Nguyễn Thị Lan</b></div>
+              <div>Email: <span id="rep-user-email">lan@ictu.edu.vn</span></div>
+              <div>Ngày xuất: <span id="rep-export-date">11/12/2026</span></div>
+            </div>
+          </div>
+
+          <!-- Bảng tóm tắt số liệu -->
+          <div class="grid grid-cols-3 gap-4">
+            <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <div class="text-[11px] font-semibold text-emerald-800">TỔNG THU NHẬP</div>
+              <div id="rep-sum-income" class="font-display text-lg font-extrabold text-emerald-700 mt-0.5">0 đ</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200">
+              <div class="text-[11px] font-semibold text-rose-800">TỔNG CHI TIÊU</div>
+              <div id="rep-sum-expense" class="font-display text-lg font-extrabold text-rose-700 mt-0.5">0 đ</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-100 border border-slate-300">
+              <div class="text-[11px] font-semibold text-slate-700">CHÊNH LỆCH THU - CHI</div>
+              <div id="rep-sum-diff" class="font-display text-lg font-extrabold text-slate-900 mt-0.5">0 đ</div>
+            </div>
+          </div>
+
+          <!-- Bảng kê chi tiết giao dịch trong báo cáo -->
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Bảng kê chi tiết giao dịch trong
+              kỳ</h3>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-100 border-b border-slate-200 font-bold text-slate-700">
+                    <th class="py-2.5 px-3">STT</th>
+                    <th class="py-2.5 px-3">Ngày GD</th>
+                    <th class="py-2.5 px-3">Loại</th>
+                    <th class="py-2.5 px-3">Danh mục</th>
+                    <th class="py-2.5 px-3">Diễn giải / Ghi chú</th>
+                    <th class="py-2.5 px-3 text-right">Số tiền (VNĐ)</th>
+                  </tr>
+                </thead>
+                <tbody id="rep-detail-body" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 8: DANH MỤC & CÀI ĐẶT CẢNH BÁO (DanhMucCanhBaoGD - UC-03)    -->
+      <!-- ================================================================= -->
+      <section id="view-danh-muc" class="app-view hidden space-y-6">
+        <div>
+          <div
+            class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 bg-slate-200/70 px-2.5 py-1 rounded-lg mb-1">
+            <span>UC-03</span> • <span>DanhMucCanhBaoGD</span>
+          </div>
+          <h1 class="font-display text-2xl font-extrabold text-slate-900">Quản lý danh mục & Ngưỡng cảnh báo</h1>
+          <p class="text-sm text-slate-500">Tùy chỉnh danh mục thu/chi cá nhân và cấu hình ngưỡng phần trăm cảnh báo
+            ngân sách.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Cột cấu hình ngưỡng cảnh báo -->
+          <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm h-fit space-y-5">
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-bell text-amber-500"></i> Cài đặt cảnh báo ngân sách
+            </h2>
+
+            <div>
+              <div class="flex justify-between text-xs font-bold text-slate-700 mb-2">
+                <span>Ngưỡng cảnh báo an toàn (%)</span>
+                <span id="cfg-threshold-val" class="text-amber-600 text-sm">80%</span>
+              </div>
+              <input id="cfg-threshold-range" type="range" min="10" max="100" step="5" value="80"
+                oninput="document.getElementById('cfg-threshold-val').textContent = this.value + '%'"
+                class="w-full accent-emerald-600 cursor-pointer" />
+              <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+                <span>10%</span>
+                <span>Mặc định: 80%</span>
+                <span>100%</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-slate-800">Nhận Email cảnh báo</div>
+                <div class="text-[11px] text-slate-500">Gửi thư tự động khi chạm ngưỡng hoặc vượt mức</div>
+              </div>
+              <input id="cfg-email-toggle" type="checkbox" checked
+                class="w-5 h-5 accent-emerald-600 rounded cursor-pointer" />
+            </div>
+
+            <button type="button" onclick="saveAlertSettings()"
+              class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
+              Lưu cấu hình cảnh báo
+            </button>
+          </div>
+
+          <!-- Cột quản lý danh mục Thu/Chi -->
+          <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 class="text-base font-bold text-slate-900">Danh sách danh mục Thu / Chi</h2>
+              <button type="button" onclick="openQuickCategoryModal('CHI')"
+                class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 self-start">
+                <i class="fa-solid fa-plus"></i> Thêm danh mục mới
+              </button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase text-slate-500">
+                    <th class="py-3 px-4">Tên danh mục</th>
+                    <th class="py-3 px-4">Loại</th>
+                    <th class="py-3 px-4">Nguồn gốc</th>
+                    <th class="py-3 px-4">Mô tả</th>
+                    <th class="py-3 px-4 text-center">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="categories-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- VIEW 9: QUẢN TRỊ HỆ THỐNG (QuanTriHeThongGD - UC-11)              -->
+      <!-- ================================================================= -->
+      <section id="view-quan-tri" class="app-view hidden space-y-6">
+        <div>
+          <div
+            class="inline-flex items-center gap-2 text-xs font-semibold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-lg mb-1">
+            <span>UC-11</span> • <span>QuanTriHeThongGD</span> • <span>Vai trò: ADMIN</span>
+          </div>
+          <h1 class="font-display text-2xl font-extrabold text-slate-900">Quản trị người dùng & Danh mục mặc định</h1>
+          <p class="text-sm text-slate-500">Quản lý trạng thái tài khoản người dùng (tuân thủ NFR-04: bảo mật không xem
+            chi tiết giao dịch cá nhân) và cập nhật danh mục dùng chung.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Bảng tài khoản người dùng -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-users text-amber-600"></i> Danh sách tài khoản hệ thống
+              </h2>
+              <span class="text-[11px] text-slate-400">Ẩn dữ liệu giao dịch riêng tư</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase text-slate-500">
+                    <th class="py-3 px-4">Họ tên & Email</th>
+                    <th class="py-3 px-4">Vai trò</th>
+                    <th class="py-3 px-4">Trạng thái</th>
+                    <th class="py-3 px-4 text-center">Điều khiển</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-users-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Quản lý danh mục mặc định dùng chung -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-layer-group text-emerald-600"></i> Bộ danh mục mặc định hệ thống
+              </h2>
+              <button onclick="openQuickCategoryModal('CHI', true)"
+                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                + Thêm DM mặc định
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase text-slate-500">
+                    <th class="py-3 px-4">Tên danh mục</th>
+                    <th class="py-3 px-4">Loại</th>
+                    <th class="py-3 px-4 text-center">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-default-cats-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: TẠO / SỬA DANH MỤC (UC-03 / UC-04 / UC-05 / UC-11)           -->
+  <!-- ===================================================================== -->
+  <div id="category-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="cat-modal-title" class="font-display text-lg font-bold text-slate-900">Thêm danh mục mới</h3>
+        <button onclick="closeCategoryModal()" class="text-slate-400 hover:text-slate-700"><i
+            class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleSaveCategory(event)" class="space-y-4">
+        <input type="hidden" id="cat-edit-id" />
+        <input type="hidden" id="cat-is-default" value="false" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tên danh mục <span
+              class="text-red-500">*</span></label>
+          <input id="cat-name" type="text" required placeholder="VD: Mua sắm quần áo, Tiền thưởng..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Loại danh mục <span
+              class="text-red-500">*</span></label>
+          <select id="cat-type"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+            <option value="CHI">Khoản Chi (CHI)</option>
+            <option value="THU">Khoản Thu (THU)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Mô tả ngắn</label>
+          <input id="cat-desc" type="text" placeholder="Ghi chú phạm vi sử dụng danh mục..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeCategoryModal()"
+            class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Hủy</button>
+          <button type="submit"
+            class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Lưu danh
+            mục</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: CHỈNH SỬA GIAO DỊCH (UC-06)                                  -->
+  <!-- ===================================================================== -->
+  <div id="edit-tx-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-lg font-bold text-slate-900">Chỉnh sửa giao dịch (UC-06)</h3>
+        <button onclick="closeEditTxModal()" class="text-slate-400 hover:text-slate-700"><i
+            class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleUpdateTransaction(event)" class="space-y-4">
+        <input type="hidden" id="edit-tx-id" />
+        <input type="hidden" id="edit-tx-type" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Số tiền (VNĐ) <span
+                class="text-red-500">*</span></label>
+            <input id="edit-tx-amount" type="number" min="1" required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Ngày giao dịch <span
+                class="text-red-500">*</span></label>
+            <input id="edit-tx-date" type="date" required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Danh mục <span
+              class="text-red-500">*</span></label>
+          <select id="edit-tx-category" required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"></select>
+        </div>
+        <div>
+          <label id="edit-tx-extra-label" class="block text-xs font-bold text-slate-700 mb-1">Nguồn thu / Phương thức
+            thanh toán</label>
+          <input id="edit-tx-extra" type="text" required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Ghi chú</label>
+          <input id="edit-tx-note" type="text"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditTxModal()"
+            class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Hủy</button>
+          <button type="submit"
+            class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Cập nhật &
+            Tính lại số dư</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: XÁC NHẬN XÓA (Thay thế confirm())                            -->
+  <!-- ===================================================================== -->
+  <div id="confirm-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+      <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center text-xl">
+        <i class="fa-solid fa-trash-can"></i>
+      </div>
+      <div>
+        <h3 id="confirm-title" class="font-display text-lg font-bold text-slate-900">Xác nhận xóa</h3>
+        <p id="confirm-message" class="text-xs text-slate-500 mt-1">Bạn có chắc chắn muốn thực hiện thao tác này?</p>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeConfirmModal()"
+          class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Hủy
+          bỏ</button>
+        <button id="confirm-ok-btn" type="button"
+          class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">Xác nhận
+          xóa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: CẤU HÌNH & KẾT NỐI SUPABASE + SQL 9 BẢNG CHUẨN 3NF           -->
+  <!-- ===================================================================== -->
+  <div id="supabase-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div
+      class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-100 space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-database"></i>
+          </div>
+          <div>
+            <h3 class="font-display text-lg font-bold text-slate-900">Cấu hình & Liên kết Supabase</h3>
+            <p class="text-xs text-slate-500">Tự động kết nối khi mở trang • Đồng bộ 9 bảng chuẩn 3NF • Fallback mượt mà
+              sang localStorage</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeSupabaseModal()" class="text-slate-400 hover:text-slate-700"><i
+            class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <!-- Trạng thái kết nối hiện tại -->
+      <div id="sb-connection-banner"
+        class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span id="modal-sb-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+          <span class="font-semibold text-slate-700">Trạng thái:</span>
+          <span id="modal-sb-status-text" class="font-bold text-slate-800">Chế độ cục bộ (localStorage)</span>
+        </div>
+        <span id="modal-sb-diag" class="text-[11px] text-slate-500">Đang khởi tạo...</span>
+      </div>
+
+      <!-- Form nhập Project URL & Anon Key -->
+      <form onsubmit="handleSaveSupabaseConfig(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Supabase Project URL <span
+              class="text-red-500">*</span></label>
+          <input id="sb-url-input" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Supabase Anon Key (Public API Key) <span
+              class="text-red-500">*</span></label>
+          <input id="sb-key-input" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="testSupabaseConnection()"
+              class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+              <i class="fa-solid fa-plug text-emerald-600"></i> Kiểm tra kết nối
+            </button>
+            <button type="button" onclick="syncFromSupabaseNow()"
+              class="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate"></i> Đồng bộ ngay
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="clearSupabaseConfig()"
+              class="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold">
+              Dùng mặc định / Cục bộ
+            </button>
+            <button type="submit"
+              class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
+              Lưu cấu hình
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Khung mã SQL tạo 9 bảng chuẩn 3NF + RLS cho môi trường test -->
+      <div class="space-y-2 pt-2 border-t border-slate-100">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-slate-800">
+            <i class="fa-solid fa-code text-emerald-600 mr-1"></i> Mã SQL tạo 9 bảng chuẩn 3NF (chạy trong Supabase SQL
+            Editor)
+          </label>
+          <button type="button" onclick="copySupabaseSQL()"
+            class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold flex items-center gap-1">
+            <i class="fa-regular fa-copy"></i> Sao chép SQL
+          </button>
+        </div>
+        <pre id="supabase-sql-code"
+          class="p-3.5 rounded-xl bg-slate-900 text-emerald-200 text-[11px] font-mono overflow-x-auto max-h-56 leading-relaxed"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT LOGIC: KIẾN TRÚC 3 TẦNG (*DB • Business • *GD) + SUPABASE -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * HỆ THỐNG QUẢN LÝ THEO DÕI CHI TIÊU CÁ NHÂN (NHÓM 3 - KTPM K24A - ICTU)
+     * Kiến trúc 3 tầng + Kết nối tự động Supabase qua @supabase/supabase-js:
+     * 1. Tầng Truy cập Dữ liệu (*DB): Đồng bộ 9 bảng chuẩn 3NF với Supabase + fallback localStorage
+     * 2. Tầng Nghiệp vụ (Business Logic): Xử lý quy tắc, tính số dư, kiểm tra ngưỡng cảnh báo
+     * 3. Tầng Giao diện (*GD): Render màn hình, biểu đồ Chart.js, xuất báo cáo
+     */
+
+    const STORAGE_KEY = 'FINTRACK_ICTU_NHOM3_DB_V1';
+    const SUPABASE_CFG_KEY = 'FINTRACK_ICTU_SUPABASE_CFG_V1';
+
+    // Cấu hình mặc định tự động kết nối ngay khi tải trang.
+    // Nếu url/anonKey chưa cấu hình thực tế hoặc chưa tạo bảng trên Supabase,
+    // hệ thống sẽ tự fallback mượt mà sang localStorage và hiển thị trạng thái rõ ràng.
+    const DEFAULT_SUPABASE_CONFIG = {
+      autoConnect: true,
+      url: '',
+      anonKey: ''
+    };
+
+    // Mã SQL tạo đầy đủ 9 bảng chuẩn 3NF theo Mục 2.4 của báo cáo + bật RLS với chính sách thuận tiện cho test
+    const SUPABASE_SCHEMA_SQL = `-- LƯỢC ĐỒ CSDL QUAN HỆ CHUẨN 3NF (9 BẢNG) - NHÓM 3 KTPM K24A ICTU
+CREATE TABLE IF NOT EXISTS nguoi_dung (
+  ma_nguoi_dung VARCHAR(20) PRIMARY KEY,
+  ho_ten VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  mat_khau VARCHAR(255) NOT NULL,
+  vai_tro VARCHAR(20) NOT NULL DEFAULT 'USER' CHECK (vai_tro IN ('USER', 'ADMIN')),
+  trang_thai BOOLEAN NOT NULL DEFAULT TRUE,
+  nguong_canh_bao INT NOT NULL DEFAULT 80 CHECK (nguong_canh_bao BETWEEN 1 AND 100),
+  nhan_email_canh_bao BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS danh_muc (
+  ma_danh_muc VARCHAR(20) PRIMARY KEY,
+  ma_nguoi_dung VARCHAR(20) REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE CASCADE,
+  ten_danh_muc VARCHAR(100) NOT NULL,
+  loai_danh_muc VARCHAR(10) NOT NULL CHECK (loai_danh_muc IN ('THU', 'CHI')),
+  la_mac_dinh BOOLEAN NOT NULL DEFAULT FALSE,
+  mo_ta VARCHAR(255)
+);
+
+CREATE TABLE IF NOT EXISTS giao_dich (
+  ma_giao_dich VARCHAR(20) PRIMARY KEY,
+  ma_nguoi_dung VARCHAR(20) NOT NULL REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE CASCADE,
+  ma_danh_muc VARCHAR(20) NOT NULL REFERENCES danh_muc(ma_danh_muc) ON DELETE RESTRICT,
+  loai_giao_dich VARCHAR(10) NOT NULL CHECK (loai_giao_dich IN ('THU', 'CHI')),
+  so_tien BIGINT NOT NULL CHECK (so_tien > 0),
+  ngay_giao_dich DATE NOT NULL,
+  ghi_chu VARCHAR(255),
+  ngay_tao TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS giao_dich_thu (
+  ma_giao_dich VARCHAR(20) PRIMARY KEY REFERENCES giao_dich(ma_giao_dich) ON DELETE CASCADE,
+  nguon_thu VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS giao_dich_chi (
+  ma_giao_dich VARCHAR(20) PRIMARY KEY REFERENCES giao_dich(ma_giao_dich) ON DELETE CASCADE,
+  phuong_thuc_thanh_toan VARCHAR(50) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ke_hoach_chi_tieu (
+  ma_ke_hoach VARCHAR(20) PRIMARY KEY,
+  ma_nguoi_dung VARCHAR(20) NOT NULL REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE CASCADE,
+  thang INT NOT NULL CHECK (thang BETWEEN 1 AND 12),
+  nam INT NOT NULL CHECK (nam >= 2000),
+  thu_nhap_du_kien BIGINT NOT NULL DEFAULT 0 CHECK (thu_nhap_du_kien >= 0),
+  tong_han_muc BIGINT NOT NULL DEFAULT 0 CHECK (tong_han_muc >= 0),
+  UNIQUE (ma_nguoi_dung, thang, nam)
+);
+
+CREATE TABLE IF NOT EXISTS han_muc_danh_muc (
+  ma_han_muc VARCHAR(20) PRIMARY KEY,
+  ma_ke_hoach VARCHAR(20) NOT NULL REFERENCES ke_hoach_chi_tieu(ma_ke_hoach) ON DELETE CASCADE,
+  ma_danh_muc VARCHAR(20) NOT NULL REFERENCES danh_muc(ma_danh_muc) ON DELETE RESTRICT,
+  so_tien_han_muc BIGINT NOT NULL CHECK (so_tien_han_muc > 0),
+  so_tien_da_chi BIGINT NOT NULL DEFAULT 0 CHECK (so_tien_da_chi >= 0),
+  UNIQUE (ma_ke_hoach, ma_danh_muc)
+);
+
+CREATE TABLE IF NOT EXISTS canh_bao (
+  ma_canh_bao VARCHAR(20) PRIMARY KEY,
+  ma_nguoi_dung VARCHAR(20) NOT NULL REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE CASCADE,
+  ma_giao_dich_chi VARCHAR(20) NOT NULL UNIQUE REFERENCES giao_dich_chi(ma_giao_dich) ON DELETE CASCADE,
+  noi_dung VARCHAR(255) NOT NULL,
+  muc_do VARCHAR(20) NOT NULL CHECK (muc_do IN ('CANH_BAO', 'VUOT_HAN_MUC')),
+  thoi_gian_gui TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  da_xem BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS bao_cao_thong_ke (
+  ma_bao_cao VARCHAR(20) PRIMARY KEY,
+  ma_nguoi_dung VARCHAR(20) NOT NULL REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE CASCADE,
+  tu_ngay DATE NOT NULL,
+  den_ngay DATE NOT NULL CHECK (den_ngay >= tu_ngay),
+  tong_thu BIGINT NOT NULL DEFAULT 0 CHECK (tong_thu >= 0),
+  tong_chi BIGINT NOT NULL DEFAULT 0 CHECK (tong_chi >= 0),
+  chenh_lech BIGINT NOT NULL DEFAULT 0,
+  dinh_dang VARCHAR(10) NOT NULL CHECK (dinh_dang IN ('PDF', 'EXCEL'))
+);
+
+-- BẬT RLS VÀ TẠO CHÍNH SÁCH THUẬN TIỆN CHO MÔI TRƯỜNG TEST
+DO $$
+DECLARE tbl TEXT;
+BEGIN
+  FOR tbl IN SELECT unnest(ARRAY[
+    'nguoi_dung','danh_muc','giao_dich','giao_dich_thu','giao_dich_chi',
+    'ke_hoach_chi_tieu','han_muc_danh_muc','canh_bao','bao_cao_thong_ke'
+  ]) LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS allow_all_test ON %I;', tbl);
+    EXECUTE format('CREATE POLICY allow_all_test ON %I FOR ALL USING (true) WITH CHECK (true);', tbl);
+  END LOOP;
+END $$;`;
+
+    // =========================================================================
+    // MODULE TỰ ĐỘNG KẾT NỐI & ĐỒNG BỘ SUPABASE (@supabase/supabase-js)
+    // =========================================================================
+    let sbClient = null;
+    let sbConnected = false;
+    let sbLastDiag = 'Đang khởi tạo chế độ tự động kết nối...';
+
+    function getSupabaseConfig() {
+      try {
+        const raw = localStorage.getItem(SUPABASE_CFG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            autoConnect: parsed.autoConnect !== undefined ? !!parsed.autoConnect : DEFAULT_SUPABASE_CONFIG.autoConnect,
+            url: (parsed.url || '').trim(),
+            anonKey: (parsed.anonKey || '').trim()
+          };
+        }
+      } catch (_) { }
+      return {
+        autoConnect: DEFAULT_SUPABASE_CONFIG.autoConnect,
+        url: (DEFAULT_SUPABASE_CONFIG.url || '').trim(),
+        anonKey: (DEFAULT_SUPABASE_CONFIG.anonKey || '').trim()
+      };
+    }
+
+    function saveSupabaseConfigToStorage(cfg) {
+      localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({
+        autoConnect: cfg.autoConnect !== undefined ? !!cfg.autoConnect : true,
+        url: (cfg.url || '').trim(),
+        anonKey: (cfg.anonKey || '').trim()
+      }));
+    }
+
+    function updateSupabaseStatusUI() {
+      const text = sbConnected ? 'Kết nối Supabase' : 'Chế độ cục bộ';
+      const dotClass = sbConnected ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse' : 'w-2 h-2 rounded-full bg-amber-400';
+      const modalDotClass = sbConnected ? 'w-2.5 h-2.5 rounded-full bg-emerald-500' : 'w-2.5 h-2.5 rounded-full bg-amber-500';
+
+      const authDot = document.getElementById('auth-sb-dot');
+      const authLbl = document.getElementById('auth-sb-label');
+      if (authDot) authDot.className = modalDotClass;
+      if (authLbl) authLbl.textContent = text;
+
+      const sbDot = document.getElementById('sidebar-sb-dot');
+      const sbStatus = document.getElementById('sidebar-sb-status');
+      if (sbDot) sbDot.className = dotClass;
+      if (sbStatus) sbStatus.textContent = text;
+
+      const hdrDot = document.getElementById('header-sb-dot');
+      const hdrLbl = document.getElementById('header-sb-label');
+      if (hdrDot) hdrDot.className = modalDotClass;
+      if (hdrLbl) hdrLbl.textContent = text;
+
+      const mDot = document.getElementById('modal-sb-dot');
+      const mStatus = document.getElementById('modal-sb-status-text');
+      const mDiag = document.getElementById('modal-sb-diag');
+      if (mDot) mDot.className = modalDotClass;
+      if (mStatus) {
+        mStatus.textContent = sbConnected ? 'Kết nối Supabase (Đang đồng bộ)' : 'Chế độ cục bộ (Fallback localStorage)';
+        mStatus.className = sbConnected ? 'font-bold text-emerald-700' : 'font-bold text-slate-800';
+      }
+      if (mDiag) mDiag.textContent = sbLastDiag;
+    }
+
+    function initSupabaseClient(silent = true) {
+      const cfg = getSupabaseConfig();
+      if (!cfg.url || !cfg.anonKey || !window.supabase || typeof window.supabase.createClient !== 'function') {
+        sbClient = null;
+        sbConnected = false;
+        sbLastDiag = 'Chưa điền Project URL / Anon Key thực tế • Đang dùng localStorage';
+        updateSupabaseStatusUI();
+        return false;
+      }
+      try {
+        sbClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+        sbLastDiag = `Client sẵn sàng: ${cfg.url}`;
+        updateSupabaseStatusUI();
+        return true;
+      } catch (err) {
+        sbClient = null;
+        sbConnected = false;
+        sbLastDiag = 'Fallback localStorage (Lỗi khởi tạo client): ' + err.message;
+        updateSupabaseStatusUI();
+        if (!silent) showToast('Không thể khởi tạo Supabase client: ' + err.message, 'danger');
+        return false;
+      }
+    }
+
+    async function testSupabaseConnection(silent = false) {
+      const urlInp = document.getElementById('sb-url-input');
+      const keyInp = document.getElementById('sb-key-input');
+      const currentCfg = getSupabaseConfig();
+      const url = urlInp ? urlInp.value.trim() : currentCfg.url;
+      const anonKey = keyInp ? keyInp.value.trim() : currentCfg.anonKey;
+
+      if (!url || !anonKey) {
+        sbClient = null;
+        sbConnected = false;
+        sbLastDiag = 'Chưa cấu hình URL/Key thực tế • Đang chạy cục bộ (localStorage)';
+        updateSupabaseStatusUI();
+        if (!silent) showToast('Chưa điền Project URL hoặc Anon Key. Đang dùng chế độ cục bộ.', 'info');
+        return false;
+      }
+
+      saveSupabaseConfigToStorage({ autoConnect: true, url, anonKey });
+      if (!initSupabaseClient(silent)) return false;
+
+      sbLastDiag = 'Đang tự động kiểm tra kết nối tới bảng nguoi_dung...';
+      updateSupabaseStatusUI();
+      try {
+        const { error } = await sbClient.from('nguoi_dung').select('ma_nguoi_dung').limit(1);
+        if (error) {
+          sbConnected = false;
+          sbLastDiag = `Fallback localStorage (Bảng/quyền Supabase: ${error.message})`;
+          updateSupabaseStatusUI();
+          if (!silent) showToast(`Kiểm tra Supabase: ${error.message}. Hãy kiểm tra mã SQL 9 bảng!`, 'warning');
+          return false;
+        }
+        sbConnected = true;
+        sbLastDiag = 'Đã kết nối thành công tới Supabase (9 bảng chuẩn 3NF)';
+        updateSupabaseStatusUI();
+        if (!silent) showToast('Kết nối trực tiếp với Supabase thành công!', 'success');
+        return true;
+      } catch (err) {
+        sbConnected = false;
+        sbLastDiag = 'Fallback localStorage (Lỗi kết nối mạng/máy chủ): ' + err.message;
+        updateSupabaseStatusUI();
+        if (!silent) showToast('Lỗi kiểm tra kết nối Supabase: ' + err.message, 'danger');
+        return false;
+      }
+    }
+
+    function handleSaveSupabaseConfig(e) {
+      e.preventDefault();
+      const url = document.getElementById('sb-url-input').value.trim();
+      const anonKey = document.getElementById('sb-key-input').value.trim();
+      if (!url || !anonKey) {
+        showToast('Vui lòng nhập Project URL và Anon Key!', 'warning');
+        return;
+      }
+      saveSupabaseConfigToStorage({ autoConnect: true, url, anonKey });
+      initSupabaseClient(false);
+      testSupabaseConnection(false).then((ok) => {
+        if (ok) syncFromSupabaseNow(false);
+      });
+    }
+
+    function clearSupabaseConfig() {
+      localStorage.removeItem(SUPABASE_CFG_KEY);
+      const cfg = getSupabaseConfig();
+      document.getElementById('sb-url-input').value = cfg.url || '';
+      document.getElementById('sb-key-input').value = cfg.anonKey || '';
+      sbClient = null;
+      sbConnected = false;
+      sbLastDiag = 'Đã đặt lại cấu hình mặc định • Chạy cục bộ (localStorage)';
+      updateSupabaseStatusUI();
+      showToast('Đã đặt lại cấu hình mặc định và chuyển về Chế độ cục bộ.', 'info');
+    }
+
+    function openSupabaseModal() {
+      const cfg = getSupabaseConfig();
+      document.getElementById('sb-url-input').value = cfg.url || '';
+      document.getElementById('sb-key-input').value = cfg.anonKey || '';
+      document.getElementById('supabase-sql-code').textContent = SUPABASE_SCHEMA_SQL;
+      updateSupabaseStatusUI();
+      document.getElementById('supabase-modal').classList.remove('hidden');
+    }
+
+    function closeSupabaseModal() {
+      document.getElementById('supabase-modal').classList.add('hidden');
+    }
+
+    function copySupabaseSQL() {
+      const ta = document.createElement('textarea');
+      ta.value = SUPABASE_SCHEMA_SQL;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Đã sao chép toàn bộ mã SQL 9 bảng chuẩn 3NF!', 'success');
+    }
+
+    // Ánh xạ dữ liệu giữa cấu trúc nội bộ DB (camelCase) và Supabase (snake_case)
+    function mapUserToRow(u) {
+      return {
+        ma_nguoi_dung: u.maNguoiDung,
+        ho_ten: u.hoTen,
+        email: u.email,
+        mat_khau: u.matKhau,
+        vai_tro: u.vaiTro,
+        trang_thai: !!u.trangThai,
+        nguong_canh_bao: Number(u.nguongCanhBao ?? 80),
+        nhan_email_canh_bao: !!u.nhanEmailCanhBao
+      };
+    }
+    function mapRowToUser(r) {
+      return {
+        maNguoiDung: r.ma_nguoi_dung,
+        hoTen: r.ho_ten,
+        email: r.email,
+        matKhau: r.mat_khau,
+        vaiTro: r.vai_tro,
+        trangThai: !!r.trang_thai,
+        nguongCanhBao: Number(r.nguong_canh_bao ?? 80),
+        nhanEmailCanhBao: !!r.nhan_email_canh_bao
+      };
+    }
+    function mapCategoryToRow(c) {
+      return {
+        ma_danh_muc: c.maDanhMuc,
+        ma_nguoi_dung: c.maNguoiDung || null,
+        ten_danh_muc: c.tenDanhMuc,
+        loai_danh_muc: c.loaiDanhMuc,
+        la_mac_dinh: !!c.laMacDinh,
+        mo_ta: c.moTa || ''
+      };
+    }
+    function mapRowToCategory(r) {
+      return {
+        maDanhMuc: r.ma_danh_muc,
+        maNguoiDung: r.ma_nguoi_dung || null,
+        tenDanhMuc: r.ten_danh_muc,
+        loaiDanhMuc: r.loai_danh_muc,
+        laMacDinh: !!r.la_mac_dinh,
+        moTa: r.mo_ta || ''
+      };
+    }
+
+    // Đồng bộ đọc dữ liệu từ Supabase về DB nội bộ (có fallback nếu bảng rỗng hoặc lỗi)
+    async function syncFromSupabaseNow(silent = false) {
+      if (!sbClient) {
+        if (!initSupabaseClient(silent)) {
+          if (!silent) showToast('Chưa cấu hình Supabase. Đang sử dụng dữ liệu cục bộ.', 'info');
+          return;
+        }
+      }
+      try {
+        const [uRes, cRes, txRes, thuRes, chiRes, khRes, hmRes, cbRes, bcRes] = await Promise.all([
+          sbClient.from('nguoi_dung').select('*'),
+          sbClient.from('danh_muc').select('*'),
+          sbClient.from('giao_dich').select('*'),
+          sbClient.from('giao_dich_thu').select('*'),
+          sbClient.from('giao_dich_chi').select('*'),
+          sbClient.from('ke_hoach_chi_tieu').select('*'),
+          sbClient.from('han_muc_danh_muc').select('*'),
+          sbClient.from('canh_bao').select('*'),
+          sbClient.from('bao_cao_thong_ke').select('*')
+        ]);
+
+        const firstErr = [uRes, cRes, txRes, thuRes, chiRes, khRes, hmRes, cbRes, bcRes].find(r => r.error)?.error;
+        if (firstErr) {
+          sbConnected = false;
+          sbLastDiag = 'Fallback localStorage (Lỗi truy vấn bảng): ' + firstErr.message;
+          updateSupabaseStatusUI();
+          if (!silent) showToast('Không thể đồng bộ hết các bảng Supabase, tự động giữ chế độ cục bộ.', 'warning');
+          return;
+        }
+
+        sbConnected = true;
+        sbLastDiag = 'Đã đồng bộ tự động 9 bảng thành công với Supabase';
+        updateSupabaseStatusUI();
+
+        if (uRes.data && uRes.data.length > 0) {
+          DB.NGUOI_DUNG = uRes.data.map(mapRowToUser);
+        } else {
+          await sbClient.from('nguoi_dung').upsert(DB.NGUOI_DUNG.map(mapUserToRow), { onConflict: 'ma_nguoi_dung' });
+        }
+
+        if (cRes.data && cRes.data.length > 0) {
+          DB.DANH_MUC = cRes.data.map(mapRowToCategory);
+        } else {
+          await sbClient.from('danh_muc').upsert(DB.DANH_MUC.map(mapCategoryToRow), { onConflict: 'ma_danh_muc' });
+        }
+
+        if (txRes.data) {
+          const thuMap = Object.fromEntries((thuRes.data || []).map(x => [x.ma_giao_dich, x.nguon_thu]));
+          const chiMap = Object.fromEntries((chiRes.data || []).map(x => [x.ma_giao_dich, x.phuong_thuc_thanh_toan]));
+          DB.GIAO_DICH = txRes.data.map(r => ({
+            maGiaoDich: r.ma_giao_dich,
+            maNguoiDung: r.ma_nguoi_dung,
+            maDanhMuc: r.ma_danh_muc,
+            loaiGiaoDich: r.loai_giao_dich,
+            soTien: Number(r.so_tien),
+            ngayGiaoDich: r.ngay_giao_dich,
+            ghiChu: r.ghi_chu || '',
+            ngayTao: r.ngay_tao,
+            nguonThu: thuMap[r.ma_giao_dich],
+            phuongThucThanhToan: chiMap[r.ma_giao_dich]
+          }));
+        }
+
+        if (khRes.data) {
+          const hmAll = hmRes.data || [];
+          DB.KE_HOACH_CHI_TIEU = khRes.data.map(k => ({
+            maKeHoach: k.ma_ke_hoach,
+            maNguoiDung: k.ma_nguoi_dung,
+            thang: Number(k.thang),
+            nam: Number(k.nam),
+            thuNhapDuKien: Number(k.thu_nhap_du_kien),
+            tongHanMuc: Number(k.tong_han_muc),
+            hanMucList: hmAll.filter(h => h.ma_ke_hoach === k.ma_ke_hoach).map(h => ({
+              maHanMuc: h.ma_han_muc,
+              maDanhMuc: h.ma_danh_muc,
+              soTienHanMuc: Number(h.so_tien_han_muc),
+              soTienDaChi: Number(h.so_tien_da_chi || 0)
+            }))
+          }));
+        }
+
+        if (cbRes.data) {
+          DB.CANH_BAO = cbRes.data.map(a => ({
+            maCanhBao: a.ma_canh_bao,
+            maNguoiDung: a.ma_nguoi_dung,
+            maGiaoDichChi: a.ma_giao_dich_chi,
+            noiDung: a.noi_dung,
+            mucDo: a.muc_do,
+            thoiGianGui: a.thoi_gian_gui,
+            daXem: !!a.da_xem
+          }));
+        }
+
+        if (bcRes.data) {
+          DB.BAO_CAO_THONG_KE = bcRes.data.map(b => ({
+            maBaoCao: b.ma_bao_cao,
+            maNguoiDung: b.ma_nguoi_dung,
+            tuNgay: b.tu_ngay,
+            denNgay: b.den_ngay,
+            tongThu: Number(b.tong_thu),
+            tongChi: Number(b.tong_chi),
+            chenhLech: Number(b.chenh_lech),
+            dinhDang: b.dinh_dang
+          }));
+        }
+
+        saveDB();
+        if (currentUser) {
+          const freshUser = DB.NGUOI_DUNG.find(u => u.maNguoiDung === currentUser.maNguoiDung);
+          if (freshUser) currentUser = freshUser;
+          refreshCategoryDropdowns();
+          updateUnreadAlertBadge();
+          navigate(currentRoute);
+        }
+        if (!silent) showToast('Đã đồng bộ dữ liệu từ Supabase thành công!', 'success');
+      } catch (err) {
+        sbConnected = false;
+        sbLastDiag = 'Fallback localStorage: ' + err.message;
+        updateSupabaseStatusUI();
+        if (!silent) showToast('Đang giữ chế độ cục bộ do lỗi kết nối Supabase.', 'warning');
+      }
+    }
+
+    // Các hàm ghi/xóa bất đồng bộ lên Supabase với fallback an toàn sang localStorage
+    async function sbUpsertUser(userObj) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        await sbClient.from('nguoi_dung').upsert(mapUserToRow(userObj), { onConflict: 'ma_nguoi_dung' });
+      } catch (_) { }
+    }
+
+    async function sbUpsertCategory(catObj) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        await sbClient.from('danh_muc').upsert(mapCategoryToRow(catObj), { onConflict: 'ma_danh_muc' });
+      } catch (_) { }
+    }
+
+    async function sbDeleteCategory(maDM) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        await sbClient.from('danh_muc').delete().eq('ma_danh_muc', maDM);
+      } catch (_) { }
+    }
+
+    async function sbUpsertTransaction(txObj) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        await sbClient.from('giao_dich').upsert({
+          ma_giao_dich: txObj.maGiaoDich,
+          ma_nguoi_dung: txObj.maNguoiDung,
+          ma_danh_muc: txObj.maDanhMuc,
+          loai_giao_dich: txObj.loaiGiaoDich,
+          so_tien: txObj.soTien,
+          ngay_giao_dich: txObj.ngayGiaoDich,
+          ghi_chu: txObj.ghiChu || '',
+          ngay_tao: txObj.ngayTao || new Date().toISOString()
+        }, { onConflict: 'ma_giao_dich' });
+
+        if (txObj.loaiGiaoDich === 'THU') {
+          await sbClient.from('giao_dich_thu').upsert({
+            ma_giao_dich: txObj.maGiaoDich,
+            nguon_thu: txObj.nguonThu || 'Nguồn thu'
+          }, { onConflict: 'ma_giao_dich' });
+        } else {
+          await sbClient.from('giao_dich_chi').upsert({
+            ma_giao_dich: txObj.maGiaoDich,
+            phuong_thuc_thanh_toan: txObj.phuongThucThanhToan || 'Tiền mặt'
+          }, { onConflict: 'ma_giao_dich' });
+        }
+      } catch (_) { }
+    }
+
+    async function sbDeleteTransaction(maGD) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        await sbClient.from('giao_dich').delete().eq('ma_giao_dich', maGD);
+      } catch (_) { }
+    }
+
+    async function sbUpsertBudgetPlan(planObj) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        const tongHM = (planObj.hanMucList || []).reduce((s, h) => s + Number(h.soTienHanMuc || 0), 0);
+        await sbClient.from('ke_hoach_chi_tieu').upsert({
+          ma_ke_hoach: planObj.maKeHoach,
+          ma_nguoi_dung: planObj.maNguoiDung,
+          thang: planObj.thang,
+          nam: planObj.nam,
+          thu_nhap_du_kien: planObj.thuNhapDuKien,
+          tong_han_muc: tongHM
+        }, { onConflict: 'ma_ke_hoach' });
+
+        if (planObj.hanMucList && planObj.hanMucList.length > 0) {
+          await sbClient.from('han_muc_danh_muc').upsert(planObj.hanMucList.map(h => ({
+            ma_han_muc: h.maHanMuc,
+            ma_ke_hoach: planObj.maKeHoach,
+            ma_danh_muc: h.maDanhMuc,
+            so_tien_han_muc: h.soTienHanMuc,
+            so_tien_da_chi: getCategoryMonthlySpent(planObj.maNguoiDung, h.maDanhMuc, planObj.thang, planObj.nam)
+          })), { onConflict: 'ma_han_muc' });
+        }
+      } catch (_) { }
+    }
+
+    async function sbUpsertAlert(alertObj) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        await sbClient.from('canh_bao').upsert({
+          ma_canh_bao: alertObj.maCanhBao,
+          ma_nguoi_dung: alertObj.maNguoiDung,
+          ma_giao_dich_chi: alertObj.maGiaoDichChi,
+          noi_dung: alertObj.noiDung,
+          muc_do: alertObj.mucDo,
+          thoi_gian_gui: alertObj.thoiGianGui,
+          da_xem: !!alertObj.daXem
+        }, { onConflict: 'ma_canh_bao' });
+      } catch (_) { }
+    }
+
+    async function sbInsertReportLog(repObj) {
+      if (!sbClient || !sbConnected) return;
+      try {
+        await sbClient.from('bao_cao_thong_ke').upsert({
+          ma_bao_cao: repObj.maBaoCao,
+          ma_nguoi_dung: repObj.maNguoiDung,
+          tu_ngay: repObj.tuNgay,
+          den_ngay: repObj.denNgay,
+          tong_thu: repObj.tongThu,
+          tong_chi: repObj.tongChi,
+          chenh_lech: repObj.chenhLech,
+          dinh_dang: repObj.dinhDang
+        }, { onConflict: 'ma_bao_cao' });
+      } catch (_) { }
+    }
+
+    // Tự động kết nối và đồng bộ Supabase ngay khi tải trang
+    window.addEventListener('DOMContentLoaded', async () => {
+      const cfg = getSupabaseConfig();
+      updateSupabaseStatusUI();
+      if (cfg.autoConnect !== false) {
+        const ok = await testSupabaseConnection(true);
+        if (ok) {
+          await syncFromSupabaseNow(true);
+        }
+      }
+    });
+
+    // Định dạng tiền tệ VNĐ có dấu phân cách hàng nghìn (NFR-07)
+    function formatVND(amount) {
+      const num = Math.round(Number(amount) || 0);
+      return num.toLocaleString('vi-VN') + ' đ';
+    }
+
+    // Định dạng ngày dd/mm/yyyy từ YYYY-MM-DD (NFR-07)
+    function formatDateVN(isoDate) {
+      if (!isoDate) return '';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    // Lấy ngày hiện tại YYYY-MM-DD
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // Hiển thị Toast thông báo (thay thế alert())
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        warning: 'bg-amber-600 text-white border-amber-500',
+        danger: 'bg-rose-700 text-white border-rose-500',
+        info: 'bg-slate-800 text-white border-slate-700'
+      };
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        warning: 'fa-triangle-exclamation text-amber-200',
+        danger: 'fa-bell text-rose-200',
+        info: 'fa-circle-info text-sky-300'
+      };
+      toast.className = `pointer-events-auto p-3.5 rounded-xl border shadow-xl text-xs font-medium flex items-start gap-2.5 transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-base mt-0.5"></i><div class="flex-1 leading-relaxed">${message}</div>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 4200);
+    }
+
+    // =========================================================================
+    // KHỞI TẠO DỮ LIỆU MẪU CHUẨN LƯỢC ĐỒ 9 BẢNG CSDL QUAN HỆ (Mục 2.4)
+    // =========================================================================
+    function createInitialDatabase() {
+      const now = new Date();
+      const curYear = now.getFullYear();
+      const curMonth = now.getMonth() + 1;
+      const ym = `${curYear}-${String(curMonth).padStart(2, '0')}`;
+
+      const prevDate = new Date(curYear, curMonth - 2, 1);
+      const prevYear = prevDate.getFullYear();
+      const prevMonth = prevDate.getMonth() + 1;
+      const prevYm = `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
+
+      return {
+        // 1. Bảng NGUOI_DUNG
+        NGUOI_DUNG: [
+          {
+            maNguoiDung: 'ND001',
+            hoTen: 'Nguyễn Thị Lan',
+            email: 'lan@ictu.edu.vn',
+            matKhau: '123456',
+            vaiTro: 'USER',
+            trangThai: true,
+            nguongCanhBao: 80,
+            nhanEmailCanhBao: true
+          },
+          {
+            maNguoiDung: 'ND002',
+            hoTen: 'Trần Đức Mạnh (Admin)',
+            email: 'admin@ictu.edu.vn',
+            matKhau: '123456',
+            vaiTro: 'ADMIN',
+            trangThai: true,
+            nguongCanhBao: 80,
+            nhanEmailCanhBao: true
+          },
+          {
+            maNguoiDung: 'ND003',
+            hoTen: 'Dương Minh Quyết',
+            email: 'quyet@ictu.edu.vn',
+            matKhau: '123456',
+            vaiTro: 'USER',
+            trangThai: true,
+            nguongCanhBao: 85,
+            nhanEmailCanhBao: true
+          },
+          {
+            maNguoiDung: 'ND004',
+            hoTen: 'Chu Văn Vinh',
+            email: 'vinh@ictu.edu.vn',
+            matKhau: '123456',
+            vaiTro: 'USER',
+            trangThai: false,
+            nguongCanhBao: 80,
+            nhanEmailCanhBao: false
+          },
+          {
+            maNguoiDung: 'ND005',
+            hoTen: 'Bùi Thành Đạt',
+            email: 'dat@ictu.edu.vn',
+            matKhau: '123456',
+            vaiTro: 'USER',
+            trangThai: true,
+            nguongCanhBao: 85,
+            nhanEmailCanhBao: true
+          },
+          {
+            maNguoiDung: 'ND006',
+            hoTen: 'Lưu Thanh Bình',
+            email: 'binh@ictu.edu.vn',
+            matKhau: '123456',
+            vaiTro: 'USER',
+            trangThai: true,
+            nguongCanhBao: 80,
+            nhanEmailCanhBao: false
+          }
+        ],
+
+        // 2. Bảng DANH_MUC (laMacDinh = true -> maNguoiDung = null)
+        DANH_MUC: [
+          { maDanhMuc: 'DM01', maNguoiDung: null, tenDanhMuc: 'Tiền gia đình gửi', loaiDanhMuc: 'THU', laMacDinh: true, moTa: 'Trợ cấp sinh hoạt hằng tháng từ gia đình' },
+          { maDanhMuc: 'DM02', maNguoiDung: null, tenDanhMuc: 'Lương & Làm thêm', loaiDanhMuc: 'THU', laMacDinh: true, moTa: 'Thu nhập từ công việc part-time, thực tập' },
+          { maDanhMuc: 'DM03', maNguoiDung: null, tenDanhMuc: 'Học bổng & Thưởng', loaiDanhMuc: 'THU', laMacDinh: true, moTa: 'Học bổng khuyến khích học tập, giải thưởng' },
+          { maDanhMuc: 'DM04', maNguoiDung: null, tenDanhMuc: 'Ăn uống', loaiDanhMuc: 'CHI', laMacDinh: true, moTa: 'Cơm hằng ngày, nước uống, siêu thị thực phẩm' },
+          { maDanhMuc: 'DM05', maNguoiDung: null, tenDanhMuc: 'Đi lại & Xăng xe', loaiDanhMuc: 'CHI', laMacDinh: true, moTa: 'Đổ xăng, vé xe buýt, gửi xe, bảo dưỡng' },
+          { maDanhMuc: 'DM06', maNguoiDung: null, tenDanhMuc: 'Học tập & Sách vở', loaiDanhMuc: 'CHI', laMacDinh: true, moTa: 'Giáo trình, dụng cụ học tập, khóa học' },
+          { maDanhMuc: 'DM07', maNguoiDung: null, tenDanhMuc: 'Nhà trọ & Điện nước', loaiDanhMuc: 'CHI', laMacDinh: true, moTa: 'Tiền phòng trọ, điện, nước, internet' },
+          { maDanhMuc: 'DM08', maNguoiDung: null, tenDanhMuc: 'Giải trí & Mua sắm', loaiDanhMuc: 'CHI', laMacDinh: true, moTa: 'Xem phim, cà phê bạn bè, quần áo cá nhân' },
+          { maDanhMuc: 'DM09', maNguoiDung: 'ND001', tenDanhMuc: 'Quỹ tiết kiệm nhóm', loaiDanhMuc: 'CHI', laMacDinh: false, moTa: 'Danh mục tự tạo của Lan' }
+        ],
+
+        // 3, 4, 5. Bảng GIAO_DICH + GIAO_DICH_THU + GIAO_DICH_CHI
+        GIAO_DICH: [
+          { maGiaoDich: 'GD001', maNguoiDung: 'ND001', maDanhMuc: 'DM01', loaiGiaoDich: 'THU', soTien: 4000000, ngayGiaoDich: `${ym}-01`, ghiChu: 'Bố mẹ chuyển tiền sinh hoạt tháng này', ngayTao: `${ym}-01T08:00:00`, nguonThu: 'Gia đình gửi qua Vietcombank' },
+          { maGiaoDich: 'GD002', maNguoiDung: 'ND001', maDanhMuc: 'DM02', loaiGiaoDich: 'THU', soTien: 1200000, ngayGiaoDich: `${ym}-05`, ghiChu: 'Lương trợ giảng lab ICTU', ngayTao: `${ym}-05T17:30:00`, nguonThu: 'Cơ quan trả lương' },
+          { maGiaoDich: 'GD003', maNguoiDung: 'ND001', maDanhMuc: 'DM07', loaiGiaoDich: 'CHI', soTien: 1100000, ngayGiaoDich: `${ym}-02`, ghiChu: 'Đóng tiền phòng trọ Quyết Thắng + điện nước', ngayTao: `${ym}-02T09:15:00`, phuongThucThanhToan: 'Chuyển khoản' },
+          { maGiaoDich: 'GD004', maNguoiDung: 'ND001', maDanhMuc: 'DM04', loaiGiaoDich: 'CHI', soTien: 850000, ngayGiaoDich: `${ym}-06`, ghiChu: 'Đi chợ tuần 1 & ăn trưa căn tin', ngayTao: `${ym}-06T12:20:00`, phuongThucThanhToan: 'Ví điện tử' },
+          { maGiaoDich: 'GD005', maNguoiDung: 'ND001', maDanhMuc: 'DM04', loaiGiaoDich: 'CHI', soTien: 650000, ngayGiaoDich: `${ym}-10`, ghiChu: 'Thực phẩm tuần 2 (đạt 83.3% hạn mức 1.8tr)', ngayTao: `${ym}-10T18:40:00`, phuongThucThanhToan: 'Tiền mặt' },
+          { maGiaoDich: 'GD006', maNguoiDung: 'ND001', maDanhMuc: 'DM05', loaiGiaoDich: 'CHI', soTien: 220000, ngayGiaoDich: `${ym}-07`, ghiChu: 'Đổ xăng đầy bình + vé xe buýt tháng', ngayTao: `${ym}-07T07:45:00`, phuongThucThanhToan: 'Tiền mặt' },
+          { maGiaoDich: 'GD007', maNguoiDung: 'ND001', maDanhMuc: 'DM06', loaiGiaoDich: 'CHI', soTien: 480000, ngayGiaoDich: `${ym}-08`, ghiChu: 'Mua giáo trình Phân tích thiết kế hệ thống & in tài liệu', ngayTao: `${ym}-08T14:10:00`, phuongThucThanhToan: 'Chuyển khoản' },
+          { maGiaoDich: 'GD008', maNguoiDung: 'ND001', maDanhMuc: 'DM08', loaiGiaoDich: 'CHI', soTien: 420000, ngayGiaoDich: `${ym}-09`, ghiChu: 'Cà phê họp nhóm 3 & mua áo khoác', ngayTao: `${ym}-09T20:00:00`, phuongThucThanhToan: 'Ví điện tử' },
+          // Dữ liệu tháng trước để biểu đồ & sao chép kế hoạch hoạt động phong phú
+          { maGiaoDich: 'GD009', maNguoiDung: 'ND001', maDanhMuc: 'DM01', loaiGiaoDich: 'THU', soTien: 4000000, ngayGiaoDich: `${prevYm}-02`, ghiChu: 'Tiền sinh hoạt tháng trước', ngayTao: `${prevYm}-02T08:00:00`, nguonThu: 'Gia đình gửi' },
+          { maGiaoDich: 'GD010', maNguoiDung: 'ND001', maDanhMuc: 'DM04', loaiGiaoDich: 'CHI', soTien: 1650000, ngayGiaoDich: `${prevYm}-15`, ghiChu: 'Tổng ăn uống tháng trước', ngayTao: `${prevYm}-15T12:00:00`, phuongThucThanhToan: 'Ví điện tử' },
+          { maGiaoDich: 'GD011', maNguoiDung: 'ND001', maDanhMuc: 'DM07', loaiGiaoDich: 'CHI', soTien: 1100000, ngayGiaoDich: `${prevYm}-03`, ghiChu: 'Tiền trọ tháng trước', ngayTao: `${prevYm}-03T09:00:00`, phuongThucThanhToan: 'Chuyển khoản' }
+        ],
+
+        // 6 & 7. Bảng KE_HOACH_CHI_TIEU & HAN_MUC_DANH_MUC
+        KE_HOACH_CHI_TIEU: [
+          {
+            maKeHoach: 'KH001',
+            maNguoiDung: 'ND001',
+            thang: curMonth,
+            nam: curYear,
+            thuNhapDuKien: 5200000,
+            hanMucList: [
+              { maHanMuc: 'HM01', maDanhMuc: 'DM04', soTienHanMuc: 1800000 },
+              { maHanMuc: 'HM02', maDanhMuc: 'DM05', soTienHanMuc: 500000 },
+              { maHanMuc: 'HM03', maDanhMuc: 'DM06', soTienHanMuc: 700000 },
+              { maHanMuc: 'HM04', maDanhMuc: 'DM07', soTienHanMuc: 1200000 },
+              { maHanMuc: 'HM05', maDanhMuc: 'DM08', soTienHanMuc: 400000 }
+            ]
+          },
+          {
+            maKeHoach: 'KH002',
+            maNguoiDung: 'ND001',
+            thang: prevMonth,
+            nam: prevYear,
+            thuNhapDuKien: 4500000,
+            hanMucList: [
+              { maHanMuc: 'HM06', maDanhMuc: 'DM04', soTienHanMuc: 1700000 },
+              { maHanMuc: 'HM07', maDanhMuc: 'DM05', soTienHanMuc: 450000 },
+              { maHanMuc: 'HM08', maDanhMuc: 'DM06', soTienHanMuc: 600000 },
+              { maHanMuc: 'HM09', maDanhMuc: 'DM07', soTienHanMuc: 1150000 },
+              { maHanMuc: 'HM10', maDanhMuc: 'DM08', soTienHanMuc: 350000 }
+            ]
+          }
+        ],
+
+        // 8. Bảng CANH_BAO
+        CANH_BAO: [
+          {
+            maCanhBao: 'CB001',
+            maNguoiDung: 'ND001',
+            maGiaoDichChi: 'GD008',
+            noiDung: 'Danh mục "Giải trí & Mua sắm" đã chi 420.000 đ / 400.000 đ (105% hạn mức tháng). Bạn đã vượt ngân sách dự kiến!',
+            mucDo: 'VUOT_HAN_MUC',
+            thoiGianGui: `${ym}-09T20:00:05`,
+            daXem: false
+          },
+          {
+            maCanhBao: 'CB002',
+            maNguoiDung: 'ND001',
+            maGiaoDichChi: 'GD005',
+            noiDung: 'Danh mục "Ăn uống" đã chi 1.500.000 đ / 1.800.000 đ (83.3% hạn mức), chạm ngưỡng cảnh báo 80%.',
+            mucDo: 'CANH_BAO',
+            thoiGianGui: `${ym}-10T18:40:02`,
+            daXem: false
+          }
+        ],
+
+        // 9. Bảng BAO_CAO_THONG_KE
+        BAO_CAO_THONG_KE: []
+      };
+    }
+
+    // Truy xuất & Lưu trữ CSDL
+    let DB = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || createInitialDatabase();
+    function saveDB() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
+    }
+    function resetDemoData() {
+      DB = createInitialDatabase();
+      saveDB();
+      showToast('Đã khôi phục toàn bộ dữ liệu mẫu ban đầu của Nhóm 3!', 'info');
+    }
+
+    // Phiên làm việc hiện tại
+    let currentUser = null;
+    let currentRoute = 'giao-dich';
+    let donutChartInstance = null;
+    let barChartInstance = null;
+
+    // =========================================================================
+    // TẦNG 1 & 2: XÁC THỰC & PHÂN QUYỀN (UC-01, UC-02, UC-11)
+    // =========================================================================
+    function switchAuthTab(tab) {
+      const loginForm = document.getElementById('login-form');
+      const regForm = document.getElementById('register-form');
+      const tabLogin = document.getElementById('tab-login');
+      const tabReg = document.getElementById('tab-register');
+      document.getElementById('login-error').classList.add('hidden');
+      document.getElementById('register-error').classList.add('hidden');
+
+      if (tab === 'login') {
+        loginForm.classList.remove('hidden');
+        regForm.classList.add('hidden');
+        tabLogin.className = 'py-2.5 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition';
+        tabReg.className = 'py-2.5 text-sm font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition';
+      } else {
+        loginForm.classList.add('hidden');
+        regForm.classList.remove('hidden');
+        tabReg.className = 'py-2.5 text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition';
+        tabLogin.className = 'py-2.5 text-sm font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition';
+      }
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const pass = document.getElementById('login-password').value;
+      authenticateUser(email, pass);
+    }
+
+    function authenticateUser(email, pass) {
+      const errBox = document.getElementById('login-error');
+      const errText = document.getElementById('login-error-text');
+      const user = DB.NGUOI_DUNG.find(u => u.email.toLowerCase() === email.toLowerCase());
+
+      if (!user || user.matKhau !== pass) {
+        errText.textContent = 'Email hoặc mật khẩu không chính xác. Vui lòng thử lại!';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (!user.trangThai) {
+        errText.textContent = 'Tài khoản của bạn đã bị Quản trị viên khóa. Liên hệ admin@ictu.edu.vn!';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      errBox.classList.add('hidden');
+      currentUser = user;
+      enterAppSession();
+      showToast(`Xin chào ${user.hoTen}! Đăng nhập thành công.`, 'success');
+    }
+
+    function handleRegister(e) {
+      e.preventDefault();
+      const hoTen = document.getElementById('reg-name').value.trim();
+      const email = document.getElementById('reg-email').value.trim();
+      const pass = document.getElementById('reg-password').value;
+      const confirm = document.getElementById('reg-confirm').value;
+
+      const errBox = document.getElementById('register-error');
+      const errText = document.getElementById('register-error-text');
+
+      if (pass !== confirm) {
+        errText.textContent = 'Mật khẩu xác nhận không khớp!';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (DB.NGUOI_DUNG.some(u => u.email.toLowerCase() === email.toLowerCase())) {
+        errText.textContent = 'Email này đã được đăng ký trước đó. Vui lòng sử dụng email khác!';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const newUser = {
+        maNguoiDung: 'ND' + String(DB.NGUOI_DUNG.length + 1).padStart(3, '0'),
+        hoTen,
+        email,
+        matKhau: pass,
+        vaiTro: 'USER',
+        trangThai: true,
+        nguongCanhBao: 80,
+        nhanEmailCanhBao: true
+      };
+      DB.NGUOI_DUNG.push(newUser);
+      saveDB();
+      sbUpsertUser(newUser);
+
+      errBox.classList.add('hidden');
+      switchAuthTab('login');
+      document.getElementById('login-email').value = email;
+      document.getElementById('login-password').value = pass;
+      showToast('Đăng ký tài khoản thành công! Bạn có thể đăng nhập ngay.', 'success');
+    }
+
+    function enterAppSession() {
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('main-app').classList.remove('hidden');
+
+      const initials = currentUser.hoTen.split(' ').slice(-2).map(w => w[0]).join('').toUpperCase();
+      document.getElementById('sidebar-avatar').textContent = initials || 'ND';
+      document.getElementById('sidebar-username').textContent = currentUser.hoTen;
+      document.getElementById('header-user-name').textContent = currentUser.hoTen;
+      document.getElementById('header-user-email').textContent = currentUser.email;
+
+      const rolePill = document.getElementById('header-role-pill');
+      if (currentUser.vaiTro === 'ADMIN') {
+        document.getElementById('sidebar-role-badge').innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Quản trị viên (ADMIN)';
+        document.getElementById('sidebar-role-badge').className = 'inline-flex items-center gap-1 text-[11px] text-amber-400 font-medium';
+        if (rolePill) {
+          rolePill.textContent = 'Quản trị viên (ADMIN)';
+          rolePill.className = 'px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold shrink-0';
+        }
+        document.getElementById('user-nav').classList.add('hidden');
+        document.getElementById('admin-nav').classList.remove('hidden');
+        navigate('quan-tri');
+      } else {
+        document.getElementById('sidebar-role-badge').innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Người dùng cá nhân';
+        document.getElementById('sidebar-role-badge').className = 'inline-flex items-center gap-1 text-[11px] text-emerald-400 font-medium';
+        if (rolePill) {
+          rolePill.textContent = 'Người dùng (USER)';
+          rolePill.className = 'px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shrink-0';
+        }
+        document.getElementById('user-nav').classList.remove('hidden');
+        document.getElementById('admin-nav').classList.add('hidden');
+        initUserFormsAndFilters();
+        updateUnreadAlertBadge();
+        navigate('giao-dich');
+      }
+    }
+
+    function handleLogout() {
+      currentUser = null;
+      document.getElementById('main-app').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      showToast('Đã đăng xuất an toàn khỏi hệ thống.', 'info');
+    }
+
+    // =========================================================================
+    // ĐIỀU HƯỚNG MÀN HÌNH (UI_Validation_Router)
+    // =========================================================================
+    const ROUTE_META = {
+      'giao-dich': { gd: 'QuanLyGiaoDichGD', url: '/giao-dich' },
+      'them-thu': { gd: 'ThemKhoanThuGD', url: '/giao-dich/them-thu' },
+      'them-chi': { gd: 'ThemKhoanChiGD', url: '/giao-dich/them-chi' },
+      'ke-hoach': { gd: 'KeHoachChiTieuGD', url: '/ke-hoach-chi-tieu' },
+      'canh-bao': { gd: 'CanhBaoGD', url: '/canh-bao' },
+      'thong-ke': { gd: 'ThongKeGD', url: '/thong-ke' },
+      'xuat-bao-cao': { gd: 'XuatBaoCaoGD', url: '/xuat-bao-cao' },
+      'danh-muc': { gd: 'DanhMucCanhBaoGD', url: '/danh-muc-va-canh-bao' },
+      'quan-tri': { gd: 'QuanTriHeThongGD', url: '/quan-tri' }
+    };
+
+    function navigate(route) {
+      currentRoute = route;
+      document.querySelectorAll('.app-view').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById('view-' + route);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        if (btn.dataset.route === route) {
+          btn.classList.add('bg-emerald-600/20', 'text-white', 'border', 'border-emerald-500/30');
+          btn.classList.remove('text-slate-300', 'hover:bg-slate-800');
+        } else {
+          btn.classList.remove('bg-emerald-600/20', 'text-white', 'border', 'border-emerald-500/30');
+          btn.classList.add('text-slate-300', 'hover:bg-slate-800');
+        }
+      });
+
+      const meta = ROUTE_META[route] || { gd: 'WebUI', url: '/' };
+      document.getElementById('active-gd-class').textContent = meta.gd;
+      document.getElementById('active-gd-url').textContent = meta.url;
+
+      const sidebar = document.getElementById('app-sidebar');
+      if (!sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        toggleMobileSidebar();
+      }
+
+      if (route === 'giao-dich') renderTransactions();
+      if (route === 'them-thu') prepareAddIncomeForm();
+      if (route === 'them-chi') prepareAddExpenseForm();
+      if (route === 'ke-hoach') loadBudgetPlanView();
+      if (route === 'canh-bao') renderAlertsView();
+      if (route === 'thong-ke') { handleStatsPeriodChange(); }
+      if (route === 'xuat-bao-cao') { handleReportPeriodChange(); }
+      if (route === 'danh-muc') renderCategoriesAndSettingsView();
+      if (route === 'quan-tri') renderAdminView();
+    }
+
+    function toggleMobileSidebar() {
+      const sb = document.getElementById('app-sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      sb.classList.toggle('-translate-x-full');
+      bd.classList.toggle('hidden');
+    }
+
+    function getUserCategories(type = null) {
+      return DB.DANH_MUC.filter(c => {
+        const ownerMatch = c.laMacDinh || (currentUser && c.maNguoiDung === currentUser.maNguoiDung);
+        const typeMatch = !type || c.loaiDanhMuc === type;
+        return ownerMatch && typeMatch;
+      });
+    }
+
+    function getCategoryById(id) {
+      return DB.DANH_MUC.find(c => c.maDanhMuc === id) || { tenDanhMuc: 'Khác', loaiDanhMuc: 'CHI' };
+    }
+
+    function initUserFormsAndFilters() {
+      const today = getTodayISO();
+      document.getElementById('inc-date').value = today;
+      document.getElementById('exp-date').value = today;
+
+      document.getElementById('inc-amount').addEventListener('input', e => {
+        document.getElementById('inc-amount-preview').textContent = formatVND(e.target.value);
+      });
+      document.getElementById('exp-amount').addEventListener('input', e => {
+        document.getElementById('exp-amount-preview').textContent = formatVND(e.target.value);
+      });
+
+      const now = new Date();
+      const mSel = document.getElementById('plan-month');
+      const ySel = document.getElementById('plan-year');
+      mSel.innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === now.getMonth() + 1 ? 'selected' : ''}>Tháng ${i + 1}</option>`).join('');
+      ySel.innerHTML = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map(y => `<option value="${y}" ${y === now.getFullYear() ? 'selected' : ''}>Năm ${y}</option>`).join('');
+
+      refreshCategoryDropdowns();
+    }
+
+    function refreshCategoryDropdowns() {
+      const allCats = getUserCategories();
+      const thuCats = getUserCategories('THU');
+      const chiCats = getUserCategories('CHI');
+
+      const filterCat = document.getElementById('filter-category');
+      const prevVal = filterCat.value;
+      filterCat.innerHTML = '<option value="ALL">Tất cả danh mục</option>' +
+        allCats.map(c => `<option value="${c.maDanhMuc}">${c.tenDanhMuc} (${c.loaiDanhMuc})</option>`).join('');
+      if (prevVal) filterCat.value = prevVal;
+
+      document.getElementById('inc-category').innerHTML = thuCats.map(c => `<option value="${c.maDanhMuc}">${c.tenDanhMuc}</option>`).join('');
+      document.getElementById('exp-category').innerHTML = chiCats.map(c => `<option value="${c.maDanhMuc}">${c.tenDanhMuc}</option>`).join('');
+    }
+
+    // =========================================================================
+    // VIEW 1: QUẢN LÝ GIAO DỊCH & TỔNG QUAN (QuanLyGiaoDichGD - UC-06)
+    // =========================================================================
+    function renderTransactions() {
+      const userTxs = DB.GIAO_DICH.filter(t => t.maNguoiDung === currentUser.maNguoiDung);
+
+      let totalThu = 0, countThu = 0, totalChi = 0, countChi = 0;
+      userTxs.forEach(t => {
+        if (t.loaiGiaoDich === 'THU') { totalThu += t.soTien; countThu++; }
+        else { totalChi += t.soTien; countChi++; }
+      });
+      const balance = totalThu - totalChi;
+
+      document.getElementById('kpi-total-income').textContent = formatVND(totalThu);
+      document.getElementById('kpi-income-count').textContent = `${countThu} khoản thu được ghi nhận`;
+      document.getElementById('kpi-total-expense').textContent = formatVND(totalChi);
+      document.getElementById('kpi-expense-count').textContent = `${countChi} khoản chi được ghi nhận`;
+      document.getElementById('kpi-balance').textContent = formatVND(balance);
+
+      const from = document.getElementById('filter-from').value;
+      const to = document.getElementById('filter-to').value;
+      const type = document.getElementById('filter-type').value;
+      const cat = document.getElementById('filter-category').value;
+      const minAmt = Number(document.getElementById('filter-min-amount').value || 0);
+      const kw = document.getElementById('filter-keyword').value.trim().toLowerCase();
+
+      const filtered = userTxs.filter(t => {
+        if (from && t.ngayGiaoDich < from) return false;
+        if (to && t.ngayGiaoDich > to) return false;
+        if (type !== 'ALL' && t.loaiGiaoDich !== type) return false;
+        if (cat !== 'ALL' && t.maDanhMuc !== cat) return false;
+        if (minAmt > 0 && t.soTien < minAmt) return false;
+        if (kw) {
+          const catObj = getCategoryById(t.maDanhMuc);
+          const hay = `${t.ghiChu || ''} ${t.nguonThu || ''} ${t.phuongThucThanhToan || ''} ${catObj.tenDanhMuc}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      }).sort((a, b) => b.ngayGiaoDich.localeCompare(a.ngayGiaoDich) || b.maGiaoDich.localeCompare(a.maGiaoDich));
+
+      document.getElementById('tx-filtered-count').textContent = filtered.length;
+      const tbody = document.getElementById('tx-table-body');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-400 text-sm"><i class="fa-regular fa-folder-open text-2xl block mb-2"></i>Không tìm thấy giao dịch phù hợp với điều kiện lọc.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(t => {
+        const catObj = getCategoryById(t.maDanhMuc);
+        const isThu = t.loaiGiaoDich === 'THU';
+        const detail = isThu ? `<i class="fa-solid fa-building-columns text-emerald-500 mr-1"></i>${t.nguonThu || 'Nguồn thu'}` : `<i class="fa-solid fa-credit-card text-slate-400 mr-1"></i>${t.phuongThucThanhToan || 'Tiền mặt'}`;
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3.5 px-4 whitespace-nowrap font-medium text-slate-700">${formatDateVN(t.ngayGiaoDich)}</td>
+            <td class="py-3.5 px-4 font-semibold text-slate-800">${catObj.tenDanhMuc}</td>
+            <td class="py-3.5 px-4">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${isThu ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}">
+                ${isThu ? '+ Khoản thu' : '- Khoản chi'}
+              </span>
+            </td>
+            <td class="py-3.5 px-4 text-xs text-slate-600">${detail}</td>
+            <td class="py-3.5 px-4 text-xs text-slate-500 max-w-xs truncate" title="${t.ghiChu || ''}">${t.ghiChu || '—'}</td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap font-display font-bold ${isThu ? 'text-emerald-600' : 'text-rose-600'}">
+              ${isThu ? '+' : '-'}${formatVND(t.soTien)}
+            </td>
+            <td class="py-3.5 px-4 text-center whitespace-nowrap">
+              <button onclick="openEditTxModal('${t.maGiaoDich}')" title="Sửa giao dịch" class="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-50 transition">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button onclick="confirmDeleteTransaction('${t.maGiaoDich}')" title="Xóa giao dịch" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function resetTransactionFilters() {
+      document.getElementById('filter-from').value = '';
+      document.getElementById('filter-to').value = '';
+      document.getElementById('filter-type').value = 'ALL';
+      document.getElementById('filter-category').value = 'ALL';
+      document.getElementById('filter-min-amount').value = '';
+      document.getElementById('filter-keyword').value = '';
+      renderTransactions();
+    }
+
+    function openEditTxModal(maGD) {
+      const tx = DB.GIAO_DICH.find(t => t.maGiaoDich === maGD);
+      if (!tx) return;
+      document.getElementById('edit-tx-id').value = tx.maGiaoDich;
+      document.getElementById('edit-tx-type').value = tx.loaiGiaoDich;
+      document.getElementById('edit-tx-amount').value = tx.soTien;
+      document.getElementById('edit-tx-date').value = tx.ngayGiaoDich;
+
+      const cats = getUserCategories(tx.loaiGiaoDich);
+      document.getElementById('edit-tx-category').innerHTML = cats.map(c => `<option value="${c.maDanhMuc}" ${c.maDanhMuc === tx.maDanhMuc ? 'selected' : ''}>${c.tenDanhMuc}</option>`).join('');
+
+      if (tx.loaiGiaoDich === 'THU') {
+        document.getElementById('edit-tx-extra-label').textContent = 'Nguồn thu';
+        document.getElementById('edit-tx-extra').value = tx.nguonThu || '';
+      } else {
+        document.getElementById('edit-tx-extra-label').textContent = 'Phương thức thanh toán';
+        document.getElementById('edit-tx-extra').value = tx.phuongThucThanhToan || 'Tiền mặt';
+      }
+      document.getElementById('edit-tx-note').value = tx.ghiChu || '';
+      document.getElementById('edit-tx-modal').classList.remove('hidden');
+    }
+
+    function closeEditTxModal() {
+      document.getElementById('edit-tx-modal').classList.add('hidden');
+    }
+
+    function handleUpdateTransaction(e) {
+      e.preventDefault();
+      const maGD = document.getElementById('edit-tx-id').value;
+      const tx = DB.GIAO_DICH.find(t => t.maGiaoDich === maGD);
+      if (!tx) return;
+
+      const amount = Math.round(Number(document.getElementById('edit-tx-amount').value));
+      if (amount <= 0) {
+        showToast('Số tiền phải là số nguyên dương lớn hơn 0!', 'danger');
+        return;
+      }
+
+      tx.soTien = amount;
+      tx.ngayGiaoDich = document.getElementById('edit-tx-date').value;
+      tx.maDanhMuc = document.getElementById('edit-tx-category').value;
+      tx.ghiChu = document.getElementById('edit-tx-note').value.trim();
+      if (tx.loaiGiaoDich === 'THU') tx.nguonThu = document.getElementById('edit-tx-extra').value.trim();
+      else tx.phuongThucThanhToan = document.getElementById('edit-tx-extra').value.trim();
+
+      saveDB();
+      sbUpsertTransaction(tx);
+      closeEditTxModal();
+      renderTransactions();
+      showToast('Đã cập nhật giao dịch và đồng bộ lại số dư thành công!', 'success');
+
+      if (tx.loaiGiaoDich === 'CHI') {
+        checkBudgetAndTriggerAlert(tx);
+      }
+    }
+
+    function confirmDeleteTransaction(maGD) {
+      openConfirmModal(
+        'Xóa giao dịch',
+        'Bạn có chắc chắn muốn xóa giao dịch này? Số dư tài khoản sẽ được tính toán lại ngay lập tức.',
+        () => {
+          DB.GIAO_DICH = DB.GIAO_DICH.filter(t => t.maGiaoDich !== maGD);
+          saveDB();
+          sbDeleteTransaction(maGD);
+          renderTransactions();
+          showToast('Đã xóa giao dịch và cập nhật lại số dư!', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // VIEW 2 & 3: THÊM KHOẢN THU / THÊM KHOẢN CHI (UC-04, UC-05)
+    // =========================================================================
+    function prepareAddIncomeForm() {
+      refreshCategoryDropdowns();
+      document.getElementById('inc-amount').value = '';
+      document.getElementById('inc-amount-preview').textContent = '0 đ';
+      document.getElementById('inc-date').value = getTodayISO();
+      document.getElementById('inc-source').value = '';
+      document.getElementById('inc-note').value = '';
+    }
+
+    function handleAddIncome(e) {
+      e.preventDefault();
+      const amount = Math.round(Number(document.getElementById('inc-amount').value));
+      if (amount <= 0) {
+        showToast('Số tiền thu phải là số nguyên dương!', 'danger');
+        return;
+      }
+      const newTx = {
+        maGiaoDich: 'GD' + Date.now().toString().slice(-6),
+        maNguoiDung: currentUser.maNguoiDung,
+        maDanhMuc: document.getElementById('inc-category').value,
+        loaiGiaoDich: 'THU',
+        soTien: amount,
+        ngayGiaoDich: document.getElementById('inc-date').value,
+        nguonThu: document.getElementById('inc-source').value.trim(),
+        ghiChu: document.getElementById('inc-note').value.trim(),
+        ngayTao: new Date().toISOString()
+      };
+      DB.GIAO_DICH.push(newTx);
+      saveDB();
+      sbUpsertTransaction(newTx);
+      showToast(`Đã lưu khoản thu +${formatVND(amount)} và cập nhật số dư!`, 'success');
+      navigate('giao-dich');
+    }
+
+    function prepareAddExpenseForm() {
+      refreshCategoryDropdowns();
+      document.getElementById('exp-amount').value = '';
+      document.getElementById('exp-amount-preview').textContent = '0 đ';
+      document.getElementById('exp-date').value = getTodayISO();
+      document.getElementById('exp-note').value = '';
+      updateExpenseLimitHint();
+    }
+
+    function updateExpenseLimitHint() {
+      const catId = document.getElementById('exp-category').value;
+      const dateStr = document.getElementById('exp-date').value || getTodayISO();
+      const [y, m] = dateStr.split('-').map(Number);
+      const hintBox = document.getElementById('exp-limit-hint');
+
+      const plan = DB.KE_HOACH_CHI_TIEU.find(p => p.maNguoiDung === currentUser.maNguoiDung && p.thang === m && p.nam === y);
+      const hm = plan ? plan.hanMucList.find(h => h.maDanhMuc === catId) : null;
+
+      if (!hm || hm.soTienHanMuc <= 0) {
+        hintBox.classList.remove('hidden');
+        hintBox.innerHTML = `<i class="fa-solid fa-circle-info text-slate-400 mr-1"></i> Danh mục này chưa đặt hạn mức trong kế hoạch Tháng ${m}/${y}.`;
+        return;
+      }
+
+      const spent = getCategoryMonthlySpent(currentUser.maNguoiDung, catId, m, y);
+      const remain = hm.soTienHanMuc - spent;
+      const pct = Math.round((spent / hm.soTienHanMuc) * 100);
+      hintBox.classList.remove('hidden');
+      hintBox.innerHTML = `
+        <div class="flex justify-between font-semibold">
+          <span>Hạn mức Tháng ${m}/${y}: <b class="text-slate-900">${formatVND(hm.soTienHanMuc)}</b></span>
+          <span>Đã chi: <b class="${pct >= 100 ? 'text-rose-600' : pct >= currentUser.nguongCanhBao ? 'text-amber-600' : 'text-emerald-600'}">${formatVND(spent)} (${pct}%)</b></span>
+        </div>
+        <div class="mt-1">Số tiền có thể chi thêm trong hạn mức: <b>${remain > 0 ? formatVND(remain) : '0 đ (Đã chạm trần)'}</b></div>
+      `;
+    }
+
+    function handleAddExpense(e) {
+      e.preventDefault();
+      const amount = Math.round(Number(document.getElementById('exp-amount').value));
+      if (amount <= 0) {
+        showToast('Số tiền chi phải là số nguyên dương!', 'danger');
+        return;
+      }
+      const methodEl = document.querySelector('input[name="exp-method"]:checked');
+      const newTx = {
+        maGiaoDich: 'GD' + Date.now().toString().slice(-6),
+        maNguoiDung: currentUser.maNguoiDung,
+        maDanhMuc: document.getElementById('exp-category').value,
+        loaiGiaoDich: 'CHI',
+        soTien: amount,
+        ngayGiaoDich: document.getElementById('exp-date').value,
+        phuongThucThanhToan: methodEl ? methodEl.value : 'Tiền mặt',
+        ghiChu: document.getElementById('exp-note').value.trim(),
+        ngayTao: new Date().toISOString()
+      };
+      DB.GIAO_DICH.push(newTx);
+      saveDB();
+      sbUpsertTransaction(newTx);
+
+      const alertTriggered = checkBudgetAndTriggerAlert(newTx);
+      if (!alertTriggered) {
+        showToast(`Đã ghi nhận khoản chi -${formatVND(amount)} thành công!`, 'success');
+      }
+      navigate('giao-dich');
+    }
+
+    // =========================================================================
+    // TẦNG 2: NGHIỆP VỤ CẢNH BÁO VƯỢT NGÂN SÁCH (CanhBao & UC-08)
+    // =========================================================================
+    function getCategoryMonthlySpent(userId, catId, month, year) {
+      return DB.GIAO_DICH.filter(t => {
+        if (t.maNguoiDung !== userId || t.loaiGiaoDich !== 'CHI' || t.maDanhMuc !== catId) return false;
+        const [ty, tm] = t.ngayGiaoDich.split('-').map(Number);
+        return ty === year && tm === month;
+      }).reduce((sum, t) => sum + t.soTien, 0);
+    }
+
+    function checkBudgetAndTriggerAlert(txChi) {
+      const [year, month] = txChi.ngayGiaoDich.split('-').map(Number);
+      const plan = DB.KE_HOACH_CHI_TIEU.find(p => p.maNguoiDung === currentUser.maNguoiDung && p.thang === month && p.nam === year);
+      if (!plan) return false;
+
+      const hm = plan.hanMucList.find(h => h.maDanhMuc === txChi.maDanhMuc);
+      if (!hm || hm.soTienHanMuc <= 0) return false;
+
+      const totalSpent = getCategoryMonthlySpent(currentUser.maNguoiDung, txChi.maDanhMuc, month, year);
+      const ratio = (totalSpent / hm.soTienHanMuc) * 100;
+      const threshold = currentUser.nguongCanhBao || 80;
+      const catName = getCategoryById(txChi.maDanhMuc).tenDanhMuc;
+
+      if (ratio >= threshold) {
+        const isOver = ratio >= 100;
+        const mucDo = isOver ? 'VUOT_HAN_MUC' : 'CANH_BAO';
+        const pctText = ratio.toFixed(1).replace('.0', '');
+        const noiDung = isOver
+          ? `Danh mục "${catName}" đã chi ${formatVND(totalSpent)} / ${formatVND(hm.soTienHanMuc)} (${pctText}% hạn mức tháng ${month}/${year}). Bạn đã VƯỢT ngân sách!`
+          : `Danh mục "${catName}" đã chi ${formatVND(totalSpent)} / ${formatVND(hm.soTienHanMuc)} (${pctText}% hạn mức tháng ${month}/${year}), chạm ngưỡng cảnh báo ${threshold}%.`;
+
+        const newAlert = {
+          maCanhBao: 'CB' + Date.now().toString().slice(-6),
+          maNguoiDung: currentUser.maNguoiDung,
+          maGiaoDichChi: txChi.maGiaoDich,
+          noiDung,
+          mucDo,
+          thoiGianGui: new Date().toISOString(),
+          daXem: false
+        };
+        DB.CANH_BAO.unshift(newAlert);
+        saveDB();
+        sbUpsertAlert(newAlert);
+        updateUnreadAlertBadge();
+
+        const emailNote = currentUser.nhanEmailCanhBao ? ' (Đã gửi email cảnh báo tự động)' : '';
+        showToast(`<b>${isOver ? 'CẢNH BÁO ĐÃ VƯỢT HẠN MỨC!' : 'CẢNH BÁO SẮP VƯỢT HẠN MỨC!'}</b><br>${noiDung}${emailNote}`, isOver ? 'danger' : 'warning');
+        return true;
+      }
+      return false;
+    }
+
+    function updateUnreadAlertBadge() {
+      if (!currentUser || currentUser.vaiTro !== 'USER') return;
+      const unread = DB.CANH_BAO.filter(a => a.maNguoiDung === currentUser.maNguoiDung && !a.daXem).length;
+      const sbBadge = document.getElementById('sidebar-alert-badge');
+      const mbBadge = document.getElementById('mobile-alert-badge');
+      if (unread > 0) {
+        sbBadge.textContent = unread;
+        sbBadge.classList.remove('hidden');
+        mbBadge.textContent = unread;
+        mbBadge.classList.remove('hidden');
+      } else {
+        sbBadge.classList.add('hidden');
+        mbBadge.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // VIEW 4: LẬP KẾ HOẠCH CHI TIÊU THÁNG (KeHoachChiTieuGD - UC-07)
+    // =========================================================================
+    function loadBudgetPlanView() {
+      const m = Number(document.getElementById('plan-month').value);
+      const y = Number(document.getElementById('plan-year').value);
+      document.getElementById('plan-threshold-label').textContent = (currentUser.nguongCanhBao || 80) + '%';
+
+      const plan = DB.KE_HOACH_CHI_TIEU.find(p => p.maNguoiDung === currentUser.maNguoiDung && p.thang === m && p.nam === y);
+      document.getElementById('plan-expected-income').value = plan ? plan.thuNhapDuKien : 0;
+
+      const chiCats = getUserCategories('CHI');
+      const tbody = document.getElementById('plan-categories-body');
+
+      tbody.innerHTML = chiCats.map(cat => {
+        const hmItem = plan ? plan.hanMucList.find(h => h.maDanhMuc === cat.maDanhMuc) : null;
+        const limitVal = hmItem ? hmItem.soTienHanMuc : 0;
+        const spent = getCategoryMonthlySpent(currentUser.maNguoiDung, cat.maDanhMuc, m, y);
+        const remain = limitVal - spent;
+        const pct = limitVal > 0 ? Math.round((spent / limitVal) * 100) : 0;
+        const barColor = pct >= 100 ? 'bg-rose-500' : pct >= (currentUser.nguongCanhBao || 80) ? 'bg-amber-500' : 'bg-emerald-500';
+
+        return `
+          <tr class="hover:bg-slate-50/70">
+            <td class="py-3.5 px-4 font-semibold text-slate-800">${cat.tenDanhMuc}</td>
+            <td class="py-3.5 px-4">
+              <input type="number" min="0" step="10000" data-cat-id="${cat.maDanhMuc}" value="${limitVal}"
+                oninput="recalcBudgetPlanTotals()"
+                class="plan-limit-input w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+            </td>
+            <td class="py-3.5 px-4 text-right font-medium text-slate-700">${formatVND(spent)}</td>
+            <td class="py-3.5 px-4 text-right font-semibold ${remain < 0 ? 'text-rose-600' : 'text-emerald-600'}">
+              ${limitVal > 0 ? formatVND(remain) : '—'}
+            </td>
+            <td class="py-3.5 px-4">
+              ${limitVal > 0 ? `
+                <div class="flex items-center gap-2">
+                  <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full ${barColor} rounded-full" style="width: ${Math.min(pct, 100)}%"></div>
+                  </div>
+                  <span class="text-xs font-bold w-10 text-right ${pct >= 100 ? 'text-rose-600' : pct >= 80 ? 'text-amber-600' : 'text-slate-600'}">${pct}%</span>
+                </div>
+              ` : '<span class="text-xs text-slate-400">Chưa đặt hạn mức</span>'}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      recalcBudgetPlanTotals();
+    }
+
+    function recalcBudgetPlanTotals() {
+      const expected = Number(document.getElementById('plan-expected-income').value || 0);
+      let totalLimit = 0;
+      document.querySelectorAll('.plan-limit-input').forEach(inp => {
+        totalLimit += Number(inp.value || 0);
+      });
+      document.getElementById('plan-total-limit').textContent = formatVND(totalLimit);
+
+      const warnBox = document.getElementById('plan-over-income-warning');
+      if (totalLimit > expected && expected > 0) {
+        warnBox.classList.remove('hidden');
+        document.getElementById('plan-over-income-detail').textContent =
+          `Tổng hạn mức phân bổ (${formatVND(totalLimit)}) đang lớn hơn Thu nhập dự kiến (${formatVND(expected)}) là ${formatVND(totalLimit - expected)}. Hãy cân nhắc điều chỉnh để tránh thâm hụt cuối tháng.`;
+      } else {
+        warnBox.classList.add('hidden');
+      }
+    }
+
+    function copyPreviousMonthPlan() {
+      const m = Number(document.getElementById('plan-month').value);
+      const y = Number(document.getElementById('plan-year').value);
+      const prevM = m === 1 ? 12 : m - 1;
+      const prevY = m === 1 ? y - 1 : y;
+
+      const prevPlan = DB.KE_HOACH_CHI_TIEU.find(p => p.maNguoiDung === currentUser.maNguoiDung && p.thang === prevM && p.nam === prevY);
+      if (!prevPlan) {
+        showToast(`Không tìm thấy kế hoạch chi tiêu của Tháng ${prevM}/${prevY} để sao chép!`, 'warning');
+        return;
+      }
+
+      document.getElementById('plan-expected-income').value = prevPlan.thuNhapDuKien;
+      document.querySelectorAll('.plan-limit-input').forEach(inp => {
+        const found = prevPlan.hanMucList.find(h => h.maDanhMuc === inp.dataset.catId);
+        inp.value = found ? found.soTienHanMuc : 0;
+      });
+      recalcBudgetPlanTotals();
+      showToast(`Đã sao chép dữ liệu phân bổ từ Tháng ${prevM}/${prevY}. Nhấn "Lưu kế hoạch" để xác nhận!`, 'info');
+    }
+
+    function saveBudgetPlan() {
+      const m = Number(document.getElementById('plan-month').value);
+      const y = Number(document.getElementById('plan-year').value);
+      const expected = Math.max(0, Math.round(Number(document.getElementById('plan-expected-income').value || 0)));
+
+      const hanMucList = [];
+      document.querySelectorAll('.plan-limit-input').forEach((inp, idx) => {
+        const val = Math.max(0, Math.round(Number(inp.value || 0)));
+        if (val > 0) {
+          hanMucList.push({
+            maHanMuc: `HM_${y}${m}_${idx + 1}`,
+            maDanhMuc: inp.dataset.catId,
+            soTienHanMuc: val
+          });
+        }
+      });
+
+      let plan = DB.KE_HOACH_CHI_TIEU.find(p => p.maNguoiDung === currentUser.maNguoiDung && p.thang === m && p.nam === y);
+      if (plan) {
+        plan.thuNhapDuKien = expected;
+        plan.hanMucList = hanMucList;
+      } else {
+        plan = {
+          maKeHoach: 'KH' + Date.now().toString().slice(-5),
+          maNguoiDung: currentUser.maNguoiDung,
+          thang: m,
+          nam: y,
+          thuNhapDuKien: expected,
+          hanMucList
+        };
+        DB.KE_HOACH_CHI_TIEU.push(plan);
+      }
+
+      saveDB();
+      sbUpsertBudgetPlan(plan);
+      loadBudgetPlanView();
+      showToast(`Đã lưu kế hoạch chi tiêu Tháng ${m}/${y} thành công!`, 'success');
+    }
+
+    // =========================================================================
+    // VIEW 5: CẢNH BÁO VƯỢT NGÂN SÁCH (CanhBaoGD - UC-08)
+    // =========================================================================
+    function renderAlertsView() {
+      const alerts = DB.CANH_BAO.filter(a => a.maNguoiDung === currentUser.maNguoiDung);
+      const container = document.getElementById('alerts-list-container');
+
+      const statusBadge = document.getElementById('email-service-status');
+      if (currentUser.nhanEmailCanhBao) {
+        statusBadge.textContent = 'Đang bật gửi Email';
+        statusBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700';
+      } else {
+        statusBadge.textContent = 'Đã tắt Email';
+        statusBadge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500';
+      }
+
+      if (alerts.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl p-10 text-center border border-slate-200/80 text-slate-400 text-sm"><i class="fa-regular fa-bell-slash text-2xl block mb-2"></i>Tuyệt vời! Bạn chưa có cảnh báo vượt ngân sách nào.</div>`;
+        return;
+      }
+
+      container.innerHTML = alerts.map(a => {
+        const isOver = a.mucDo === 'VUOT_HAN_MUC';
+        const timeStr = a.thoiGianGui ? formatDateVN(a.thoiGianGui.slice(0, 10)) + ' ' + a.thoiGianGui.slice(11, 16) : '';
+        return `
+          <div onclick="previewAlertEmail('${a.maCanhBao}')" class="cursor-pointer bg-white rounded-2xl p-5 border transition shadow-xs ${a.daXem ? 'border-slate-200/80 opacity-85' : isOver ? 'border-rose-300 ring-2 ring-rose-500/10' : 'border-amber-300 ring-2 ring-amber-500/10'}">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-lg ${isOver ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'}">
+                  <i class="fa-solid ${isOver ? 'fa-circle-exclamation' : 'fa-triangle-exclamation'}"></i>
+                </div>
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isOver ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}">
+                      ${isOver ? 'ĐÃ VƯỢT HẠN MỨC (≥ 100%)' : 'SẮP VƯỢT HẠN MỨC'}
+                    </span>
+                    ${!a.daXem ? '<span class="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">Mới</span>' : ''}
+                    <span class="text-xs text-slate-400">${timeStr}</span>
+                  </div>
+                  <p class="text-sm font-medium text-slate-800 mt-2 leading-relaxed">${a.noiDung}</p>
+                </div>
+              </div>
+              ${!a.daXem ? `
+                <button type="button" onclick="event.stopPropagation(); markAlertRead('${a.maCanhBao}')" class="shrink-0 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-semibold transition">
+                  Đánh dấu đã xem
+                </button>
+              ` : '<span class="text-xs text-slate-400 shrink-0"><i class="fa-solid fa-check"></i> Đã xem</span>'}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      previewAlertEmail(alerts[0].maCanhBao);
+    }
+
+    function previewAlertEmail(maCB) {
+      const a = DB.CANH_BAO.find(item => item.maCanhBao === maCB);
+      if (!a) return;
+      const isOver = a.mucDo === 'VUOT_HAN_MUC';
+      document.getElementById('email-preview-box').innerHTML = `
+        <div class="border-b border-slate-200 pb-2 space-y-1">
+          <div><span class="text-slate-400">Từ:</span> <b>FinTrack ICTU &lt;no-reply@fintrack-ictu.vn&gt;</b></div>
+          <div><span class="text-slate-400">Đến:</span> <b>${currentUser.email}</b></div>
+          <div><span class="text-slate-400">Tiêu đề:</span> <b class="${isOver ? 'text-rose-600' : 'text-amber-700'}">[FinTrack] ${isOver ? 'Cảnh báo ĐÃ VƯỢT ngân sách chi tiêu' : 'Nhắc nhở SẮP CHẠM ngưỡng ngân sách'}</b></div>
+        </div>
+        <div class="space-y-2 leading-relaxed pt-1">
+          <p>Xin chào <b>${currentUser.hoTen}</b>,</p>
+          <p>${a.noiDung}</p>
+          <p class="p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-600">
+            💡 <b>Khuyến nghị:</b> Hãy rà soát lại các khoản chi trong tháng hoặc điều chỉnh kế hoạch ngân sách để đảm bảo cân đối tài chính cá nhân.
+          </p>
+          <p class="text-[11px] text-slate-400">Trân trọng,<br>Hệ thống Theo dõi Chi tiêu Cá nhân - Nhóm 3 ICTU</p>
+        </div>
+      `;
+    }
+
+    function markAlertRead(maCB) {
+      const a = DB.CANH_BAO.find(item => item.maCanhBao === maCB);
+      if (a) {
+        a.daXem = true;
+        saveDB();
+        sbUpsertAlert(a);
+        updateUnreadAlertBadge();
+        renderAlertsView();
+      }
+    }
+
+    function markAllAlertsRead() {
+      DB.CANH_BAO.forEach(a => {
+        if (a.maNguoiDung === currentUser.maNguoiDung) {
+          a.daXem = true;
+          sbUpsertAlert(a);
+        }
+      });
+      saveDB();
+      updateUnreadAlertBadge();
+      renderAlertsView();
+      showToast('Đã đánh dấu tất cả cảnh báo là đã xem.', 'info');
+    }
+
+    // =========================================================================
+    // VIEW 6: THỐNG KÊ & BIỂU ĐỒ TRỰC QUAN (ThongKeGD - UC-09)
+    // =========================================================================
+    function getPeriodDateRange(periodCode) {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth();
+      const d = now.getDate();
+
+      const toISO = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+
+      if (periodCode === 'THIS_WEEK') {
+        const dayOfWeek = now.getDay() === 0 ? 6 : now.getDay() - 1;
+        const start = new Date(y, m, d - dayOfWeek);
+        const end = new Date(y, m, d - dayOfWeek + 6);
+        return { from: toISO(start), to: toISO(end) };
+      }
+      if (periodCode === 'THIS_MONTH') {
+        return { from: toISO(new Date(y, m, 1)), to: toISO(new Date(y, m + 1, 0)) };
+      }
+      if (periodCode === 'THIS_QUARTER') {
+        const qStartMonth = Math.floor(m / 3) * 3;
+        return { from: toISO(new Date(y, qStartMonth, 1)), to: toISO(new Date(y, qStartMonth + 3, 0)) };
+      }
+      if (periodCode === 'THIS_YEAR') {
+        return { from: `${y}-01-01`, to: `${y}-12-31` };
+      }
+      if (periodCode === 'ALL_TIME') {
+        return { from: '2000-01-01', to: '2099-12-31' };
+      }
+      return null;
+    }
+
+    function handleStatsPeriodChange() {
+      const code = document.getElementById('stats-period').value;
+      const range = getPeriodDateRange(code);
+      if (range) {
+        document.getElementById('stats-from').value = range.from;
+        document.getElementById('stats-to').value = range.to;
+      }
+      renderStatisticsView();
+    }
+
+    function renderStatisticsView() {
+      const from = document.getElementById('stats-from').value;
+      const to = document.getElementById('stats-to').value;
+
+      const txs = DB.GIAO_DICH.filter(t => {
+        if (t.maNguoiDung !== currentUser.maNguoiDung) return false;
+        if (from && t.ngayGiaoDich < from) return false;
+        if (to && t.ngayGiaoDich > to) return false;
+        return true;
+      });
+
+      let sumThu = 0, sumChi = 0;
+      const chiByCat = {};
+      const byDate = {};
+
+      txs.forEach(t => {
+        if (!byDate[t.ngayGiaoDich]) byDate[t.ngayGiaoDich] = { thu: 0, chi: 0 };
+        if (t.loaiGiaoDich === 'THU') {
+          sumThu += t.soTien;
+          byDate[t.ngayGiaoDich].thu += t.soTien;
+        } else {
+          sumChi += t.soTien;
+          byDate[t.ngayGiaoDich].chi += t.soTien;
+          chiByCat[t.maDanhMuc] = (chiByCat[t.maDanhMuc] || 0) + t.soTien;
+        }
+      });
+
+      const diff = sumThu - sumChi;
+      document.getElementById('stats-income').textContent = formatVND(sumThu);
+      document.getElementById('stats-expense').textContent = formatVND(sumChi);
+      const diffEl = document.getElementById('stats-diff');
+      diffEl.textContent = (diff >= 0 ? '+' : '') + formatVND(diff);
+      diffEl.className = `font-display text-xl font-extrabold mt-1 ${diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+
+      const catEntries = Object.entries(chiByCat).sort((a, b) => b[1] - a[1]);
+      const catTable = document.getElementById('stats-category-table');
+      const PALETTE = ['#10b981', '#0ea5e9', '#f59e0b', '#f43f5e', '#8b5cf6', '#14b8a6', '#ec4899'];
+
+      if (catEntries.length === 0) {
+        catTable.innerHTML = `<tr><td colspan="3" class="py-8 text-center text-xs text-slate-400">Chưa có khoản chi nào trong kỳ phân tích này.</td></tr>`;
+      } else {
+        catTable.innerHTML = catEntries.map(([catId, val], idx) => {
+          const catName = getCategoryById(catId).tenDanhMuc;
+          const pct = sumChi > 0 ? ((val / sumChi) * 100).toFixed(1) : '0.0';
+          const color = PALETTE[idx % PALETTE.length];
+          return `
+            <tr onclick="renderDrilldownTransactions('${catId}')" class="cursor-pointer hover:bg-indigo-50/60 transition">
+              <td class="py-3 px-4 font-semibold text-slate-800 flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background:${color}"></span>
+                <span>${catName}</span>
+              </td>
+              <td class="py-3 px-4 text-right font-bold text-slate-800">${formatVND(val)}</td>
+              <td class="py-3 px-4 text-right font-semibold text-indigo-600">${pct}%</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const donutCanvas = document.getElementById('expense-donut-chart');
+      const donutEmpty = document.getElementById('donut-empty-msg');
+      if (donutChartInstance) donutChartInstance.destroy();
+
+      if (catEntries.length === 0) {
+        donutCanvas.classList.add('hidden');
+        donutEmpty.classList.remove('hidden');
+      } else {
+        donutCanvas.classList.remove('hidden');
+        donutEmpty.classList.add('hidden');
+        donutChartInstance = new Chart(donutCanvas, {
+          type: 'doughnut',
+          data: {
+            labels: catEntries.map(([id]) => getCategoryById(id).tenDanhMuc),
+            datasets: [{
+              data: catEntries.map(([, val]) => val),
+              backgroundColor: catEntries.map((_, i) => PALETTE[i % PALETTE.length]),
+              borderWidth: 2,
+              borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            onClick: (_, elements) => {
+              if (elements.length > 0) {
+                const idx = elements[0].index;
+                renderDrilldownTransactions(catEntries[idx][0]);
+              }
+            },
+            plugins: {
+              legend: { position: 'right', labels: { boxWidth: 12, font: { family: 'Inter', size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => ` ${ctx.label}: ${formatVND(ctx.raw)}`
+                }
+              }
+            }
+          }
+        });
+      }
+
+      const barCanvas = document.getElementById('trend-bar-chart');
+      const barEmpty = document.getElementById('bar-empty-msg');
+      if (barChartInstance) barChartInstance.destroy();
+
+      const sortedDates = Object.keys(byDate).sort();
+      if (sortedDates.length === 0) {
+        barCanvas.classList.add('hidden');
+        barEmpty.classList.remove('hidden');
+      } else {
+        barCanvas.classList.remove('hidden');
+        barEmpty.classList.add('hidden');
+        barChartInstance = new Chart(barCanvas, {
+          type: 'bar',
+          data: {
+            labels: sortedDates.map(d => formatDateVN(d).slice(0, 5)),
+            datasets: [
+              {
+                label: 'Khoản Thu',
+                data: sortedDates.map(d => byDate[d].thu),
+                backgroundColor: '#10b981',
+                borderRadius: 6
+              },
+              {
+                label: 'Khoản Chi',
+                data: sortedDates.map(d => byDate[d].chi),
+                backgroundColor: '#f43f5e',
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 12, font: { family: 'Inter', size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => ` ${ctx.dataset.label}: ${formatVND(ctx.raw)}`
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: {
+                  font: { size: 10 },
+                  callback: (val) => (val / 1000).toLocaleString('vi-VN') + 'k'
+                }
+              },
+              x: { ticks: { font: { size: 10 } } }
+            }
+          }
+        });
+      }
+
+      renderDrilldownTransactions(null);
+    }
+
+    function renderDrilldownTransactions(catId) {
+      const from = document.getElementById('stats-from').value;
+      const to = document.getElementById('stats-to').value;
+      const titleSpan = document.getElementById('drilldown-cat-name');
+      const listBox = document.getElementById('drilldown-tx-list');
+
+      titleSpan.textContent = catId ? getCategoryById(catId).tenDanhMuc : 'Tất cả khoản chi trong kỳ';
+
+      const items = DB.GIAO_DICH.filter(t => {
+        if (t.maNguoiDung !== currentUser.maNguoiDung || t.loaiGiaoDich !== 'CHI') return false;
+        if (from && t.ngayGiaoDich < from) return false;
+        if (to && t.ngayGiaoDich > to) return false;
+        if (catId && t.maDanhMuc !== catId) return false;
+        return true;
+      }).sort((a, b) => b.ngayGiaoDich.localeCompare(a.ngayGiaoDich));
+
+      if (items.length === 0) {
+        listBox.innerHTML = `<p class="text-slate-400 text-center py-6">Không có giao dịch chi nào trong mục này.</p>`;
+        return;
+      }
+
+      listBox.innerHTML = items.map(t => `
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-semibold text-slate-800">${getCategoryById(t.maDanhMuc).tenDanhMuc} • <span class="text-slate-500 font-normal">${formatDateVN(t.ngayGiaoDich)}</span></div>
+            <div class="text-[11px] text-slate-500">${t.ghiChu || t.phuongThucThanhToan}</div>
+          </div>
+          <div class="font-bold text-rose-600 shrink-0">-${formatVND(t.soTien)}</div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // VIEW 7: XUẤT BÁO CÁO CHI TIÊU (XuatBaoCaoGD - UC-10)
+    // =========================================================================
+    function handleReportPeriodChange() {
+      const code = document.getElementById('rep-period').value;
+      const range = getPeriodDateRange(code);
+      if (range) {
+        document.getElementById('rep-from').value = range.from;
+        document.getElementById('rep-to').value = range.to;
+      }
+      renderReportPreview();
+    }
+
+    function getFilteredReportTransactions() {
+      const from = document.getElementById('rep-from').value;
+      const to = document.getElementById('rep-to').value;
+      return DB.GIAO_DICH.filter(t => {
+        if (t.maNguoiDung !== currentUser.maNguoiDung) return false;
+        if (from && t.ngayGiaoDich < from) return false;
+        if (to && t.ngayGiaoDich > to) return false;
+        return true;
+      }).sort((a, b) => a.ngayGiaoDich.localeCompare(b.ngayGiaoDich));
+    }
+
+    function renderReportPreview() {
+      const from = document.getElementById('rep-from').value;
+      const to = document.getElementById('rep-to').value;
+      const txs = getFilteredReportTransactions();
+
+      document.getElementById('rep-subtitle-range').textContent = `Kỳ báo cáo: Từ ${formatDateVN(from)} đến ${formatDateVN(to)}`;
+      document.getElementById('rep-user-name').textContent = currentUser.hoTen;
+      document.getElementById('rep-user-email').textContent = currentUser.email;
+      document.getElementById('rep-export-date').textContent = formatDateVN(getTodayISO());
+
+      let thu = 0, chi = 0;
+      txs.forEach(t => {
+        if (t.loaiGiaoDich === 'THU') thu += t.soTien;
+        else chi += t.soTien;
+      });
+      const diff = thu - chi;
+
+      document.getElementById('rep-sum-income').textContent = formatVND(thu);
+      document.getElementById('rep-sum-expense').textContent = formatVND(chi);
+      document.getElementById('rep-sum-diff').textContent = (diff >= 0 ? '+' : '') + formatVND(diff);
+
+      const tbody = document.getElementById('rep-detail-body');
+      if (txs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">Không có giao dịch phát sinh trong kỳ báo cáo đã chọn.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = txs.map((t, i) => `
+        <tr>
+          <td class="py-2 px-3">${i + 1}</td>
+          <td class="py-2 px-3">${formatDateVN(t.ngayGiaoDich)}</td>
+          <td class="py-2 px-3 font-semibold ${t.loaiGiaoDich === 'THU' ? 'text-emerald-700' : 'text-rose-700'}">${t.loaiGiaoDich}</td>
+          <td class="py-2 px-3">${getCategoryById(t.maDanhMuc).tenDanhMuc}</td>
+          <td class="py-2 px-3 text-slate-600">${t.ghiChu || (t.nguonThu || t.phuongThucThanhToan || '')}</td>
+          <td class="py-2 px-3 text-right font-bold">${t.loaiGiaoDich === 'THU' ? '+' : '-'}${formatVND(t.soTien)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportReportFile() {
+      const txs = getFilteredReportTransactions();
+      if (txs.length === 0) {
+        showToast('Không có dữ liệu giao dịch trong kỳ đã chọn để xuất báo cáo!', 'warning');
+        return;
+      }
+
+      const format = document.getElementById('rep-format').value;
+      const from = document.getElementById('rep-from').value;
+      const to = document.getElementById('rep-to').value;
+
+      let thu = 0, chi = 0;
+      txs.forEach(t => {
+        if (t.loaiGiaoDich === 'THU') thu += t.soTien;
+        else chi += t.soTien;
+      });
+      const repLog = {
+        maBaoCao: 'BC' + Date.now().toString().slice(-6),
+        maNguoiDung: currentUser.maNguoiDung,
+        tuNgay: from,
+        denNgay: to,
+        tongThu: thu,
+        tongChi: chi,
+        chenhLech: thu - chi,
+        dinhDang: format
+      };
+      DB.BAO_CAO_THONG_KE.unshift(repLog);
+      saveDB();
+      sbInsertReportLog(repLog);
+
+      if (format === 'PDF') {
+        showToast('Đang mở trình in / lưu tệp PDF chuẩn báo cáo...', 'info');
+        setTimeout(() => window.print(), 300);
+      } else {
+        let csv = '\uFEFFSTT,Ngày giao dịch,Loại,Danh mục,Chi tiết,Ghi chú,Số tiền (VNĐ)\n';
+        txs.forEach((t, idx) => {
+          const catName = getCategoryById(t.maDanhMuc).tenDanhMuc.replace(/"/g, '""');
+          const detail = (t.nguonThu || t.phuongThucThanhToan || '').replace(/"/g, '""');
+          const note = (t.ghiChu || '').replace(/"/g, '""');
+          const signedAmt = t.loaiGiaoDich === 'THU' ? t.soTien : -t.soTien;
+          csv += `${idx + 1},"${formatDateVN(t.ngayGiaoDich)}","${t.loaiGiaoDich}","${catName}","${detail}","${note}",${signedAmt}\n`;
+        });
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `BaoCao_ChiTieu_${from}_den_${to}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast('Đã xuất và tải xuống tệp Excel (.csv) báo cáo chi tiêu!', 'success');
+      }
+    }
+
+    // =========================================================================
+    // VIEW 8: QUẢN LÝ DANH MỤC & CÀI ĐẶT NGƯỠNG (DanhMucCanhBaoGD - UC-03)
+    // =========================================================================
+    function renderCategoriesAndSettingsView() {
+      const threshold = currentUser.nguongCanhBao || 80;
+      document.getElementById('cfg-threshold-range').value = threshold;
+      document.getElementById('cfg-threshold-val').textContent = threshold + '%';
+      document.getElementById('cfg-email-toggle').checked = !!currentUser.nhanEmailCanhBao;
+
+      const cats = getUserCategories();
+      const tbody = document.getElementById('categories-table-body');
+      tbody.innerHTML = cats.map(c => `
+        <tr class="hover:bg-slate-50/80">
+          <td class="py-3 px-4 font-semibold text-slate-800">${c.tenDanhMuc}</td>
+          <td class="py-3 px-4">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${c.loaiDanhMuc === 'THU' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+              ${c.loaiDanhMuc}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-xs">
+            ${c.laMacDinh ? '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Mặc định hệ thống</span>' : '<span class="px-2 py-0.5 rounded bg-sky-50 text-sky-700 font-medium">Cá nhân tự tạo</span>'}
+          </td>
+          <td class="py-3 px-4 text-xs text-slate-500">${c.moTa || '—'}</td>
+          <td class="py-3 px-4 text-center whitespace-nowrap">
+            ${c.laMacDinh ? '<span class="text-xs text-slate-400 italic">Cố định</span>' : `
+              <button onclick="openEditCategoryModal('${c.maDanhMuc}')" class="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-50"><i class="fa-solid fa-pen"></i></button>
+              <button onclick="deleteUserCategory('${c.maDanhMuc}')" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash"></i></button>
+            `}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function saveAlertSettings() {
+      const val = Number(document.getElementById('cfg-threshold-range').value);
+      const emailOn = document.getElementById('cfg-email-toggle').checked;
+      currentUser.nguongCanhBao = val;
+      currentUser.nhanEmailCanhBao = emailOn;
+
+      const dbUser = DB.NGUOI_DUNG.find(u => u.maNguoiDung === currentUser.maNguoiDung);
+      if (dbUser) {
+        dbUser.nguongCanhBao = val;
+        dbUser.nhanEmailCanhBao = emailOn;
+        sbUpsertUser(dbUser);
+      }
+      saveDB();
+      showToast(`Đã cập nhật ngưỡng cảnh báo ${val}% (${emailOn ? 'Bật' : 'Tắt'} email thông báo).`, 'success');
+    }
+
+    function openQuickCategoryModal(defaultType = 'CHI', isSystemDefault = false) {
+      document.getElementById('cat-modal-title').textContent = isSystemDefault ? 'Thêm danh mục mặc định hệ thống' : 'Tạo danh mục cá nhân mới';
+      document.getElementById('cat-edit-id').value = '';
+      document.getElementById('cat-is-default').value = isSystemDefault ? 'true' : 'false';
+      document.getElementById('cat-name').value = '';
+      document.getElementById('cat-type').value = defaultType;
+      document.getElementById('cat-desc').value = '';
+      document.getElementById('category-modal').classList.remove('hidden');
+    }
+
+    function openEditCategoryModal(maDM) {
+      const cat = DB.DANH_MUC.find(c => c.maDanhMuc === maDM);
+      if (!cat) return;
+      document.getElementById('cat-modal-title').textContent = 'Chỉnh sửa danh mục';
+      document.getElementById('cat-edit-id').value = cat.maDanhMuc;
+      document.getElementById('cat-is-default').value = cat.laMacDinh ? 'true' : 'false';
+      document.getElementById('cat-name').value = cat.tenDanhMuc;
+      document.getElementById('cat-type').value = cat.loaiDanhMuc;
+      document.getElementById('cat-desc').value = cat.moTa || '';
+      document.getElementById('category-modal').classList.remove('hidden');
+    }
+
+    function closeCategoryModal() {
+      document.getElementById('category-modal').classList.add('hidden');
+    }
+
+    function handleSaveCategory(e) {
+      e.preventDefault();
+      const editId = document.getElementById('cat-edit-id').value;
+      const isDefault = document.getElementById('cat-is-default').value === 'true';
+      const name = document.getElementById('cat-name').value.trim();
+      const type = document.getElementById('cat-type').value;
+      const desc = document.getElementById('cat-desc').value.trim();
+
+      const duplicate = DB.DANH_MUC.some(c =>
+        c.maDanhMuc !== editId &&
+        c.tenDanhMuc.toLowerCase() === name.toLowerCase() &&
+        c.loaiDanhMuc === type &&
+        (c.laMacDinh || (currentUser && c.maNguoiDung === currentUser.maNguoiDung))
+      );
+      if (duplicate) {
+        showToast('Tên danh mục đã tồn tại! Vui lòng chọn tên khác.', 'danger');
+        return;
+      }
+
+      if (editId) {
+        const cat = DB.DANH_MUC.find(c => c.maDanhMuc === editId);
+        if (cat) {
+          cat.tenDanhMuc = name;
+          cat.loaiDanhMuc = type;
+          cat.moTa = desc;
+          sbUpsertCategory(cat);
+        }
+        showToast('Đã cập nhật danh mục thành công!', 'success');
+      } else {
+        const newCat = {
+          maDanhMuc: 'DM' + Date.now().toString().slice(-5),
+          maNguoiDung: isDefault ? null : currentUser.maNguoiDung,
+          tenDanhMuc: name,
+          loaiDanhMuc: type,
+          laMacDinh: isDefault,
+          moTa: desc
+        };
+        DB.DANH_MUC.push(newCat);
+        sbUpsertCategory(newCat);
+        showToast(`Đã thêm danh mục "${name}"!`, 'success');
+      }
+
+      saveDB();
+      closeCategoryModal();
+      refreshCategoryDropdowns();
+      if (currentRoute === 'danh-muc') renderCategoriesAndSettingsView();
+      if (currentRoute === 'quan-tri') renderAdminView();
+    }
+
+    function deleteUserCategory(maDM) {
+      const cat = DB.DANH_MUC.find(c => c.maDanhMuc === maDM);
+      if (!cat) return;
+      if (cat.laMacDinh && currentUser.vaiTro !== 'ADMIN') {
+        showToast('Không thể xóa danh mục mặc định của hệ thống!', 'danger');
+        return;
+      }
+      const inUse = DB.GIAO_DICH.some(t => t.maDanhMuc === maDM);
+      if (inUse) {
+        showToast(`Từ chối xóa: Danh mục "${cat.tenDanhMuc}" đã có giao dịch phát sinh (Ràng buộc RESTRICT)!`, 'danger');
+        return;
+      }
+
+      openConfirmModal(
+        'Xóa danh mục',
+        `Bạn có chắc chắn muốn xóa danh mục "${cat.tenDanhMuc}"?`,
+        () => {
+          DB.DANH_MUC = DB.DANH_MUC.filter(c => c.maDanhMuc !== maDM);
+          saveDB();
+          sbDeleteCategory(maDM);
+          refreshCategoryDropdowns();
+          if (currentRoute === 'danh-muc') renderCategoriesAndSettingsView();
+          if (currentRoute === 'quan-tri') renderAdminView();
+          showToast('Đã xóa danh mục thành công!', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // VIEW 9: QUẢN TRỊ HỆ THỐNG (QuanTriHeThongGD - UC-11)
+    // =========================================================================
+    function renderAdminView() {
+      const usersBody = document.getElementById('admin-users-body');
+      usersBody.innerHTML = DB.NGUOI_DUNG.map(u => {
+        const isSelf = u.maNguoiDung === currentUser.maNguoiDung;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4">
+              <div class="font-semibold text-slate-900">${u.hoTen}</div>
+              <div class="text-xs text-slate-500">${u.email}</div>
+            </td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold ${u.vaiTro === 'ADMIN' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}">
+                ${u.vaiTro}
+              </span>
+            </td>
+            <td class="py-3 px-4">
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold ${u.trangThai ? 'text-emerald-600' : 'text-rose-600'}">
+                <span class="w-2 h-2 rounded-full ${u.trangThai ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+                ${u.trangThai ? 'Hoạt động' : 'Đang bị khóa'}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-center">
+              ${isSelf ? '<span class="text-xs text-slate-400 italic">Đang đăng nhập</span>' : `
+                <button onclick="toggleUserAccountStatus('${u.maNguoiDung}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${u.trangThai ? 'bg-rose-50 hover:bg-rose-100 text-rose-700' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'}">
+                  ${u.trangThai ? '<i class="fa-solid fa-lock mr-1"></i>Khóa TK' : '<i class="fa-solid fa-lock-open mr-1"></i>Mở khóa'}
+                </button>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const defaultCats = DB.DANH_MUC.filter(c => c.laMacDinh);
+      document.getElementById('admin-default-cats-body').innerHTML = defaultCats.map(c => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4 font-semibold text-slate-800">${c.tenDanhMuc}</td>
+          <td class="py-3 px-4">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${c.loaiDanhMuc === 'THU' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+              ${c.loaiDanhMuc}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-center">
+            <button onclick="openEditCategoryModal('${c.maDanhMuc}')" class="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-50"><i class="fa-solid fa-pen"></i></button>
+            <button onclick="deleteUserCategory('${c.maDanhMuc}')" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function toggleUserAccountStatus(maND) {
+      const user = DB.NGUOI_DUNG.find(u => u.maNguoiDung === maND);
+      if (!user) return;
+      user.trangThai = !user.trangThai;
+      saveDB();
+      sbUpsertUser(user);
+      renderAdminView();
+      showToast(`Đã ${user.trangThai ? 'mở khóa' : 'khóa'} tài khoản ${user.email}.`, 'info');
+    }
+
+    // =========================================================================
+    // MODAL XÁC NHẬN DÙNG CHUNG
+    // =========================================================================
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      const okBtn = document.getElementById('confirm-ok-btn');
+      okBtn.onclick = () => {
+        closeConfirmModal();
+        onConfirm();
+      };
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+  </script>
+</body>
+
+</html>

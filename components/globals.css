@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@layer base {
+    html {
+        font-size: 16.5px;
+        scroll-behavior: smooth;
+    }
+
+    @media (min-width: 1024px) {
+        html {
+            font-size: 17.5px;
+        }
+    }
+
+    @media (min-width: 1536px) {
+        html {
+            font-size: 18.5px;
+        }
+    }
+
+    body {
+        background-color: #f8fafc;
+        color: #0f172a;
+        overflow-x: hidden;
+        font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+
+    /* Ô nhập liệu hiện đại đồng bộ trên mọi form */
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        border-radius: 0.75rem !important;
+        border-color: #e2e8f0 !important;
+        background-color: #f8fafc;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]):focus,
+    select:focus,
+    textarea:focus {
+        outline: none;
+        background-color: #ffffff;
+        border-color: #10b981 !important;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+    }
+}
+
+/* Phóng to chiều ngang vùng nội dung chính của tất cả các tab */
+main>div[class*="max-w-"] {
+    max-width: 1536px;
+}
+
+/* Làm mềm và tạo chiều sâu hiện đại cho các khối thẻ trên toàn bộ trang */
+main section[class*="bg-white"],
+main header[class*="bg-white"],
+main form[class*="bg-white"] {
+    border-radius: 1rem;
+    border-color: rgba(226, 232, 240, 0.9);
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03), 0 6px 16px -4px rgba(15, 23, 42, 0.04);
+}
+
+/* Căn thẳng cột các con số tiền tệ */
+.money-num {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+/* Thanh cuộn tinh tế */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
